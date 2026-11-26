@@ -459,6 +459,160 @@ inline void mg_set_clip_factor(uint32_t factor);
 LIBDRAGON_PREVIEW_API
 inline void mg_bind_vertex_buffer(const void *buffer);
 
+/**
+ * @brief Push the matrix stack without loading or multiplying another matrix.
+ * @preview
+ * 
+ * This effectively doesn't change the current matrix and only advances the stack position,
+ * copying the current matrix to the slot below the new top of the stack.
+ * 
+ * Can be recorded into blocks.
+ * 
+ * @see #mg_matrix_push_load
+ * @see #mg_matrix_push_multiply
+ * @see #mg_matrix_pop
+ */
+LIBDRAGON_PREVIEW_API
+inline void mg_matrix_push();
+
+/**
+ * @brief Pop a single matrix from the matrix stack.
+ * @preview
+ * 
+ * Can be recorded into blocks.
+ * 
+ * @see #mg_matrix_pop_count
+ * @see #mg_matrix_push
+ */
+LIBDRAGON_PREVIEW_API
+inline void mg_matrix_pop();
+
+/**
+ * @brief Pop multiple matrices from the matrix stack.
+ * @preview
+ * 
+ * This is effectively the same as calling #mg_matrix_pop multiple times,
+ * but done in a single operation and therefore more efficient.
+ * 
+ * Can be recorded into blocks.
+ * 
+ * @param[in] count The number of slots to pop from the stack.
+ * 
+ * @see #mg_matrix_pop
+ * @see #mg_matrix_push
+ */
+LIBDRAGON_PREVIEW_API
+inline void mg_matrix_pop_count(uint32_t count);
+
+/**
+ * @brief Load a matrix at the top of the matrix stack, completely replacing the current matrix.
+ * @preview
+ * 
+ * This does not modify the current stack position.
+ * 
+ * @note The matrix passed to this function is asynchronously accessed by the RSP via DMA.
+ * This means you need to make sure that the memory it occupies
+ * * is located in uncached memory or flushed back to RDRAM and
+ * * remains valid until the operation has been completed in the background.
+ * 
+ * Can be recorded into blocks.
+ * 
+ * @param [in] mat  Pointer to the matrix to load.
+ * 
+ * @see #mg_matrix_push_load
+ * @see #mg_matrix_multiply
+ */
+LIBDRAGON_PREVIEW_API
+inline void mg_matrix_load(const mg_matrix_t *mat);
+
+/**
+ * @brief Multiply the top of the matrix stack with the specified matrix.
+ * @preview
+ * 
+ * This replaces the top of the stack with the product and does not modify the current stack position.
+ * 
+ * @note The matrix passed to this function is asynchronously accessed by the RSP via DMA.
+ * This means you need to make sure that the memory it occupies
+ * * is located in uncached memory or flushed back to RDRAM and
+ * * remains valid until the operation has been completed in the background.
+ * 
+ * Can be recorded into blocks.
+ * 
+ * @param[in] mat   Pointer to the matrix to multiply.
+ * 
+ * @see #mg_matrix_load
+ * @see #mg_matrix_push_multiply
+ */
+LIBDRAGON_PREVIEW_API
+inline void mg_matrix_multiply(const mg_matrix_t *mat);
+
+/**
+ * @brief Push a matrix onto the matrix stack.
+ * @preview
+ * 
+ * This is effectively the same as calling #mg_matrix_push and #mg_matrix_load consecutively,
+ * but is done in a single operation and therefore more efficient.
+ * 
+ * @note The matrix passed to this function is asynchronously accessed by the RSP via DMA.
+ * This means you need to make sure that the memory it occupies
+ * * is located in uncached memory or flushed back to RDRAM and
+ * * remains valid until the operation has been completed in the background.
+ * 
+ * Can be recorded into blocks.
+ * 
+ * @param[in] mat   Pointer to the matrix to push.
+ * 
+ * @see #mg_matrix_push
+ * @see #mg_matrix_load
+ * @see #mg_matrix_push_multiply
+ */
+LIBDRAGON_PREVIEW_API
+inline void mg_matrix_push_load(const mg_matrix_t *mat);
+
+/**
+ * @brief Push and multiply a matrix onto the matrix stack.
+ * @preview
+ * 
+ * This is effectively the same as calling #mg_matrix_push and #mg_matrix_multiply consecutively,
+ * but is done in a single operation and therefore more efficient.
+ * 
+ * @note The matrix passed to this function is asynchronously accessed by the RSP via DMA.
+ * This means you need to make sure that the memory it occupies
+ * * is located in uncached memory or flushed back to RDRAM and
+ * * remains valid until the operation has been completed in the background.
+ * 
+ * Can be recorded into blocks.
+ * 
+ * @param[in] mat   Pointer to the matrix to push and multiply.
+ * 
+ * @see #mg_matrix_push
+ * @see #mg_matrix_multiply
+ * @see #mg_matrix_push_load
+ */
+LIBDRAGON_PREVIEW_API
+inline void mg_matrix_push_multiply(const mg_matrix_t *mat);
+
+/**
+ * @brief Load a matrix into the projection slot of the matrix stack.
+ * @preview
+ * 
+ * The projection slot is separate to the regular matrix stack and cannot be pushed or popped.
+ * The matrix in this slot is multiplied with the current model-view matrix (at the top of the stack)
+ * to yield the model-view-projection matrix (MVP), which is then (usually) used by the vertex shader
+ * to transform vertices from model space to projection space.
+ * 
+ * @note The matrix passed to this function is asynchronously accessed by the RSP via DMA.
+ * This means you need to make sure that the memory it occupies
+ * * is located in uncached memory or flushed back to RDRAM and
+ * * remains valid until the operation has been completed in the background.
+ * 
+ * @param[in] mat   Pointer to the matrix to load.
+ * 
+ * @see #mg_matrix_t
+ */
+LIBDRAGON_PREVIEW_API
+inline void mg_matrix_load_projection(const mg_matrix_t *mat);
+
 /** 
  * @brief Begin a batch of drawing commands.
  * @preview
@@ -614,160 +768,6 @@ void mg_draw(const mg_input_assembly_parms_t *input_assembly_parms, uint32_t ver
  */
 LIBDRAGON_PREVIEW_API
 void mg_draw_indexed(const mg_input_assembly_parms_t *input_assembly_parms, const uint16_t *indices, uint32_t index_count, int32_t vertex_offset);
-
-/**
- * @brief Push the matrix stack without loading or multiplying another matrix.
- * @preview
- * 
- * This effectively doesn't change the current matrix and only advances the stack position,
- * copying the current matrix to the slot below the new top of the stack.
- * 
- * Can be recorded into blocks.
- * 
- * @see #mg_matrix_push_load
- * @see #mg_matrix_push_multiply
- * @see #mg_matrix_pop
- */
-LIBDRAGON_PREVIEW_API
-inline void mg_matrix_push();
-
-/**
- * @brief Pop a single matrix from the matrix stack.
- * @preview
- * 
- * Can be recorded into blocks.
- * 
- * @see #mg_matrix_pop_count
- * @see #mg_matrix_push
- */
-LIBDRAGON_PREVIEW_API
-inline void mg_matrix_pop();
-
-/**
- * @brief Pop multiple matrices from the matrix stack.
- * @preview
- * 
- * This is effectively the same as calling #mg_matrix_pop multiple times,
- * but done in a single operation and therefore more efficient.
- * 
- * Can be recorded into blocks.
- * 
- * @param[in] count The number of slots to pop from the stack.
- * 
- * @see #mg_matrix_pop
- * @see #mg_matrix_push
- */
-LIBDRAGON_PREVIEW_API
-inline void mg_matrix_pop_count(uint32_t count);
-
-/**
- * @brief Load a matrix at the top of the matrix stack, completely replacing the current matrix.
- * @preview
- * 
- * This does not modify the current stack position.
- * 
- * @note The matrix passed to this function is asynchronously accessed by the RSP via DMA.
- * This means you need to make sure that the memory it occupies
- * * is located in uncached memory or flushed back to RDRAM and
- * * remains valid until the operation has been completed in the background.
- * 
- * Can be recorded into blocks.
- * 
- * @param [in] mat  Pointer to the matrix to load.
- * 
- * @see #mg_matrix_push_load
- * @see #mg_matrix_multiply
- */
-LIBDRAGON_PREVIEW_API
-inline void mg_matrix_load(const mg_matrix_t *mat);
-
-/**
- * @brief Multiply the top of the matrix stack with the specified matrix.
- * @preview
- * 
- * This replaces the top of the stack with the product and does not modify the current stack position.
- * 
- * @note The matrix passed to this function is asynchronously accessed by the RSP via DMA.
- * This means you need to make sure that the memory it occupies
- * * is located in uncached memory or flushed back to RDRAM and
- * * remains valid until the operation has been completed in the background.
- * 
- * Can be recorded into blocks.
- * 
- * @param[in] mat   Pointer to the matrix to multiply.
- * 
- * @see #mg_matrix_load
- * @see #mg_matrix_push_multiply
- */
-LIBDRAGON_PREVIEW_API
-inline void mg_matrix_multiply(const mg_matrix_t *mat);
-
-/**
- * @brief Push a matrix onto the matrix stack.
- * @preview
- * 
- * This is effectively the same as calling #mg_matrix_push and #mg_matrix_load consecutively,
- * but is done in a single operation and therefore more efficient.
- * 
- * @note The matrix passed to this function is asynchronously accessed by the RSP via DMA.
- * This means you need to make sure that the memory it occupies
- * * is located in uncached memory or flushed back to RDRAM and
- * * remains valid until the operation has been completed in the background.
- * 
- * Can be recorded into blocks.
- * 
- * @param[in] mat   Pointer to the matrix to push.
- * 
- * @see #mg_matrix_push
- * @see #mg_matrix_load
- * @see #mg_matrix_push_multiply
- */
-LIBDRAGON_PREVIEW_API
-inline void mg_matrix_push_load(const mg_matrix_t *mat);
-
-/**
- * @brief Push and multiply a matrix onto the matrix stack.
- * @preview
- * 
- * This is effectively the same as calling #mg_matrix_push and #mg_matrix_multiply consecutively,
- * but is done in a single operation and therefore more efficient.
- * 
- * @note The matrix passed to this function is asynchronously accessed by the RSP via DMA.
- * This means you need to make sure that the memory it occupies
- * * is located in uncached memory or flushed back to RDRAM and
- * * remains valid until the operation has been completed in the background.
- * 
- * Can be recorded into blocks.
- * 
- * @param[in] mat   Pointer to the matrix to push and multiply.
- * 
- * @see #mg_matrix_push
- * @see #mg_matrix_multiply
- * @see #mg_matrix_push_load
- */
-LIBDRAGON_PREVIEW_API
-inline void mg_matrix_push_multiply(const mg_matrix_t *mat);
-
-/**
- * @brief Load a matrix into the projection slot of the matrix stack.
- * @preview
- * 
- * The projection slot is separate to the regular matrix stack and cannot be pushed or popped.
- * The matrix in this slot is multiplied with the current model-view matrix (at the top of the stack)
- * to yield the model-view-projection matrix (MVP), which is then (usually) used by the vertex shader
- * to transform vertices from model space to projection space.
- * 
- * @note The matrix passed to this function is asynchronously accessed by the RSP via DMA.
- * This means you need to make sure that the memory it occupies
- * * is located in uncached memory or flushed back to RDRAM and
- * * remains valid until the operation has been completed in the background.
- * 
- * @param[in] mat   Pointer to the matrix to load.
- * 
- * @see #mg_matrix_t
- */
-LIBDRAGON_PREVIEW_API
-inline void mg_matrix_load_projection(const mg_matrix_t *mat);
 
 /// @cond
 
@@ -936,60 +936,61 @@ inline void mg_bind_vertex_buffer(const void *buffer)
 }
 
 LIBDRAGON_PREVIEW_API
-inline void mg_matrix_stack(int advance, const mg_matrix_t *load_mat, bool multiply)
+inline void mg_matrix_stack(int advance, const mg_matrix_t *load_mat, uint32_t flags)
 {
-    uint32_t arg1 = (uint32_t)((int16_t)advance * MG_MATRIX_SIZE) & 0xFFFF;
-    if (load_mat != NULL) arg1 |= MG_MTX_STACK_FLAG_LOAD;
-    if (multiply) arg1 |= MG_MTX_STACK_FLAG_MULT;
+    uint32_t advance_bytes = advance * MG_MATRIX_SIZE;
+    uint32_t arg1 = (advance_bytes & 0xFFFF) | (flags & 0xFFFF0000);
+    
     mg_cmd_write(MG_CMD_MATRIX_STACK, PhysicalAddr(load_mat), arg1);
 }
 
 LIBDRAGON_PREVIEW_API
 inline void mg_matrix_push()
 {
-    mg_matrix_stack(1, NULL, false);
+    mg_matrix_stack(1, NULL, 0);
 }
 
 LIBDRAGON_PREVIEW_API
 inline void mg_matrix_pop()
 {
-    mg_matrix_stack(-1, NULL, false);
+    mg_matrix_stack(-1, NULL, 0);
 }
 
 LIBDRAGON_PREVIEW_API
 inline void mg_matrix_pop_count(uint32_t count)
 {
-    mg_matrix_stack(-count, NULL, false);
+    assertf(count <= MG_MATRIX_STACK_COUNT, "Tried to pop %lu matrices, but the stack has only %u slots!", count, MG_MATRIX_STACK_COUNT);
+    mg_matrix_stack(-count, NULL, 0);
 }
 
 LIBDRAGON_PREVIEW_API
 inline void mg_matrix_load(const mg_matrix_t *mat)
 {
-    mg_matrix_stack(0, mat, false);
+    mg_matrix_stack(0, mat, MG_MTX_STACK_FLAG_LOAD);
 }
 
 LIBDRAGON_PREVIEW_API
 inline void mg_matrix_multiply(const mg_matrix_t *mat)
 {
-    mg_matrix_stack(0, mat, true);
+    mg_matrix_stack(0, mat, MG_MTX_STACK_FLAG_LOAD|MG_MTX_STACK_FLAG_MULT);
 }
 
 LIBDRAGON_PREVIEW_API
 inline void mg_matrix_push_load(const mg_matrix_t *mat)
 {
-    mg_matrix_stack(1, mat, false);
+    mg_matrix_stack(1, mat, MG_MTX_STACK_FLAG_LOAD);
 }
 
 LIBDRAGON_PREVIEW_API
 inline void mg_matrix_push_multiply(const mg_matrix_t *mat)
 {
-    mg_matrix_stack(1, mat, true);
+    mg_matrix_stack(1, mat, MG_MTX_STACK_FLAG_LOAD|MG_MTX_STACK_FLAG_MULT);
 }
 
 LIBDRAGON_PREVIEW_API
 inline void mg_matrix_load_projection(const mg_matrix_t *mat)
 {
-    mg_cmd_write(MG_CMD_MATRIX_STACK, PhysicalAddr(mat), MG_MTX_STACK_FLAG_LOAD | MG_MTX_STACK_FLAG_PROJ);
+    mg_matrix_stack(0, mat, MG_MTX_STACK_FLAG_LOAD|MG_MTX_STACK_FLAG_PROJ);
 }
 /// @endcond
 

@@ -1163,7 +1163,7 @@ extern inline void mg_set_clip_factor(uint32_t factor);
 extern inline void mg_uniform_load(const mg_uniform_t *uniform, const void *data);
 extern inline void mg_uniform_load_inline(const mg_uniform_t *uniform, const void *data);
 extern inline void mg_bind_vertex_buffer(const void *buffer);
-extern inline void mg_matrix_stack(int advance, const mg_matrix_t *load_mat, bool multiply);
+extern inline void mg_matrix_stack(int advance, const mg_matrix_t *load_mat, uint32_t flags);
 extern inline void mg_matrix_push();
 extern inline void mg_matrix_pop();
 extern inline void mg_matrix_pop_count(uint32_t count);
