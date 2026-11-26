@@ -83,6 +83,9 @@
  *  * #mg_set_culling
  *  * #mg_set_clip_factor
  * 
+ * ### Matrix stack
+ * TODO
+ * 
  * ## How to draw geometry: Quick guide
  * At initialization:
  *  1. Initialize magma using #mg_init.
@@ -92,12 +95,13 @@
  * During the rendering loop:
  *  1. Bind the pipeline using #mg_pipeline_bind.
  *  2. Load uniforms using e.g. #mg_uniform_load.
- *  3. Set fixed function states:
+ *  3. Set up the matrix stack and the projection matrix using e.g. #mg_matrix_load and #mg_matrix_load_projection.
+ *  4. Set fixed function states:
  *      1. The viewport, which is the area that geometry is drawn to (#mg_set_viewport).
  *      2. Geometry flags, which specify what type of triangles should be sent to the RDP (#mg_set_geometry_flags).
  *      3. The face culling mode (#mg_set_culling).
- *  4. Bind a pointer to your vertex data as the vertex buffer with #mg_bind_vertex_buffer.
- *  5. Draw the geometry by using one of the drawing commands, or by calling a rspq block with recorded drawing commands.
+ *  5. Bind a pointer to your vertex data as the vertex buffer with #mg_bind_vertex_buffer.
+ *  6. Draw the geometry by using one of the drawing commands, or by calling a rspq block with recorded drawing commands.
  * 
  * The order of steps in the rendering loop is not fixed, with some exceptions. Step 5 should obviously always happen last.
  * Step 2 should usually happen after step 1, though there are exceptions (see #mg_pipeline_bind).
@@ -259,6 +263,7 @@ void mg_pipeline_bind(mg_pipeline_t *pipeline);
 
 /**
  * @brief Load data from the given pointer into a uniform.
+ * @preview
  * 
  * The data will not be read immediately. Instead, this operation is performed asynchronously
  * in the background. This means that the source data must remain valid until the loading has actually 
@@ -284,6 +289,7 @@ void mg_pipeline_bind(mg_pipeline_t *pipeline);
  * @see #mg_pipeline_bind
  * @see #mg_pipeline_is_uniform_compatible
  */
+LIBDRAGON_PREVIEW_API
 inline void mg_uniform_load(const mg_uniform_t *uniform, const void *data);
 
 /** 
@@ -309,6 +315,7 @@ void mg_uniform_load_raw(uint32_t offset, uint32_t size, const void *data);
 
 /**
  * @brief Load inline data into a uniform.
+ * @preview
  * 
  * This works just like #mg_uniform_load, except that the data is read immediately
  * and embedded into the internal stream of commands. This means there is no need
@@ -321,6 +328,7 @@ void mg_uniform_load_raw(uint32_t offset, uint32_t size, const void *data);
  * 
  * @see #mg_uniform_load
  */
+LIBDRAGON_PREVIEW_API
 inline void mg_uniform_load_inline(const mg_uniform_t *uniform, const void *data);
 
 /**
@@ -345,6 +353,7 @@ void mg_uniform_load_inline_raw(uint32_t offset, uint32_t size, const void *data
 
 /** 
  * @brief Set the culling mode for 3D geometry.
+ * @preview
  * 
  * Use this function to specify whether to cull back faces, front faces or turn off culling.
  * It is also possible to configure the winding direction of triangles.
@@ -356,10 +365,12 @@ void mg_uniform_load_inline_raw(uint32_t offset, uint32_t size, const void *data
  * 
  * @see #mg_culling_parms_t
  */ 
+LIBDRAGON_PREVIEW_API
 inline void mg_set_culling(const mg_culling_parms_t *culling);
 
 /** 
  * @brief Set the geometry flags for 3D geometry.
+ * @preview
  * 
  * The geometry flags specify which attributes should be transmitted to the RDP, the hardware rasterizer.
  * See #mg_geometry_flags_t for details.
@@ -370,6 +381,7 @@ inline void mg_set_culling(const mg_culling_parms_t *culling);
  * 
  * @see #mg_geometry_flags_t
  */
+LIBDRAGON_PREVIEW_API
 inline void mg_set_geometry_flags(mg_geometry_flags_t flags);
 
 /** 
@@ -388,6 +400,7 @@ void mg_set_viewport(const mg_viewport_t *viewport);
 
 /** 
  * @brief Set the viewport to fullscreen, using the provided display resolution.
+ * @preview
  * 
  * Can be recorded into blocks.
  * 
@@ -396,10 +409,12 @@ void mg_set_viewport(const mg_viewport_t *viewport);
  * @see #mg_viewport_t
  * @see #mg_set_viewport
  */
+LIBDRAGON_PREVIEW_API
 inline void mg_set_viewport_fullscreen(resolution_t res);
 
 /** 
  * @brief Set the clipping guard factor.
+ * @preview
  * 
  * This factor specifies the size of the clipping guard band in multiples of the viewport size.
  * The clipping guard band is a screen space region centered around the actual viewport.
@@ -414,10 +429,12 @@ inline void mg_set_viewport_fullscreen(resolution_t res);
  * 
  * @param[in]   factor      The clipping guard size factor.
  */
+LIBDRAGON_PREVIEW_API
 inline void mg_set_clip_factor(uint32_t factor);
 
 /** 
  * @brief Bind the vertex buffer to be used by subsequent vertex loading commands.
+ * @preview
  * 
  * All vertex load commands (issued using #mg_load_vertices) issued after this command will
  * use the specified buffer as their source, until this function is called again with
@@ -439,6 +456,7 @@ inline void mg_set_clip_factor(uint32_t factor);
  * 
  * @see #mg_load_vertices
  */
+LIBDRAGON_PREVIEW_API
 inline void mg_bind_vertex_buffer(const void *buffer);
 
 /** 
