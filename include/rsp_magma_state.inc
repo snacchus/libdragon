@@ -10,6 +10,10 @@
     MG_VIEWPORT:
         MG_VIEWPORT_SCALE:      .half   0,0,0,0
         MG_VIEWPORT_OFFSET:     .half   0,0,0,0
+    MG_MATRIX_P:                .ds.b MG_MATRIX_SIZE
+    MG_MATRIX_MV:               .ds.b MG_MATRIX_SIZE
+    MG_MATRIX_MVP:              .ds.b MG_MATRIX_SIZE
+    MG_MATRIX_NORMAL:           .ds.b MG_NORMAL_MATRIX_SIZE
     .ifeq \initialize
         MG_CLIP_FACTORS:            .half   0,0,0,0
     .else
@@ -19,6 +23,7 @@
     MG_SHADER_TEXT:             .word   0
     MG_SHADER_TEXT_SIZE:        .word   0
     MG_VERTEX_BUFFER:           .word   0
+    MG_MATRIX_PTR:              .word   0
     .ifeq \initialize
         MG_TRI_CMD:                 .half   0
     .else

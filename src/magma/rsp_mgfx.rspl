@@ -23,17 +23,13 @@ state
     extern u16    MG_VERTEX_CACHE;
     extern u16    MG_VERTEX_CACHE_END;
     
+    extern vec16  MG_MATRIX_MV[4];
+    extern vec16  MG_MATRIX_MVP[4];
+    extern vec16  MG_MATRIX_NORMAL[2];
     extern vec16  MG_VIEWPORT[8];
     extern vec16  MG_CLIP_FACTORS[4];
     extern vec16  MG_VERTEX_SIZE[4];
     extern u32    MG_VERTEX_BUFFER;
-}
-
-uniform<MGFX_BINDING_MATRICES> MATRICES
-{
-    vec16 MATRICES_MVP[4];
-    vec16 MATRICES_MV[4];
-    vec16 MATRICES_NORMAL[2];
 }
 
 uniform<MGFX_BINDING_TEXTURING> TEXTURING
@@ -159,14 +155,14 @@ shader mgfx()
     vec32<$v05> vmvp2;
     vec32<$v07> vmvp3;
     {
-        u16 mvpaddr = MATRICES_MVP;
+        u16 mvpaddr = MG_MATRIX_MVP;
         load_mat4x4(vmvp0, vmvp1, vmvp2, vmvp3, mvpaddr);
     }
             
     vec16 vmn0, vmn1, vmn2;
-    vmn0 = load(MATRICES_NORMAL, 0x00).xyzwxyzw;
-    vmn1 = load(MATRICES_NORMAL, 0x08).xyzwxyzw;
-    vmn2 = load(MATRICES_NORMAL, 0x10).xyzwxyzw;
+    vmn0 = load(MG_MATRIX_NORMAL, 0x00).xyzwxyzw;
+    vmn1 = load(MG_MATRIX_NORMAL, 0x08).xyzwxyzw;
+    vmn2 = load(MG_MATRIX_NORMAL, 0x10).xyzwxyzw;
     
     vec16 vnormmask = load(MG_NORMAL_MASK,0x0).xyzwxyzw;
     vec16 vnormfactor = load(MG_NORMAL_MASK,0x8).xyzwxyzw;
@@ -339,7 +335,7 @@ shader mgfx()
         if (has_points != 0)
         #endif
         {
-            u16 addr = MATRICES_MV;
+            u16 addr = MG_MATRIX_MV;
             load_mat4x4(vmvp0, vmvp1, vmvp2, vmvp3, addr);
             
             VTEMP = vmvp0  * vpos.xxxxXXXX;
@@ -384,7 +380,7 @@ shader mgfx()
                 vec32<$v07> vmvp3;
 
                 #ifndef ENABLE_ENV_MAP
-                u16 addr = MATRICES_MVP;
+                u16 addr = MG_MATRIX_MVP;
                 load_mat4x4(vmvp0, vmvp1, vmvp2, vmvp3, addr);
                 #endif
             }
@@ -413,7 +409,7 @@ shader mgfx()
         
         #ifdef ENABLE_ENV_MAP
 
-        u16 addr = MATRICES_MVP;
+        u16 addr = MG_MATRIX_MVP;
         load_mat4x4(vmvp0, vmvp1, vmvp2, vmvp3, addr);
         
         {   // Environment mapping

@@ -8,7 +8,6 @@ typedef struct {
     mgfx_fog_t fog;
     mgfx_lighting_t lighting;
     mgfx_texturing_t texturing;
-    mgfx_matrices_t matrices;
 } uniforms;
 
 int main()
@@ -53,16 +52,15 @@ int main()
     fm_mat4_t projection, model_view;
     mg_mat4_ortho(&projection, -100, 100, -100, 100, -100, 100);
     fm_mat4_identity(&model_view);
-    mgfx_get_matrices(&uniform_data->matrices, &(mgfx_matrices_parms_t) {
-        .model_view_projection = projection.m[0],
-        .model_view = model_view.m[0],
-        .normal = model_view.m[0],
-    });
+    
+    mg_matrix_t *mat_projection = malloc_uncached(sizeof(mg_matrix_t));
+    mg_matrix_t *mat_model_view = malloc_uncached(sizeof(mg_matrix_t));
+    mg_matrix_convert(mat_projection, &projection);
+    mg_matrix_convert(mat_model_view, &model_view);
 
     const mg_uniform_t *fog_uniform = mg_pipeline_get_uniform(pipeline, MGFX_BINDING_FOG);
     const mg_uniform_t *lighting_uniform = mg_pipeline_get_uniform(pipeline, MGFX_BINDING_LIGHTING);
     const mg_uniform_t *texturing_uniform = mg_pipeline_get_uniform(pipeline, MGFX_BINDING_TEXTURING);
-    const mg_uniform_t *matrices_uniform = mg_pipeline_get_uniform(pipeline, MGFX_BINDING_MATRICES);
 
     // Create and fill a vertex buffer.
     vertex *vertices = malloc_uncached(sizeof(vertex) * 3);
@@ -113,7 +111,9 @@ int main()
         mg_uniform_load(fog_uniform, &uniform_data->fog);
         mg_uniform_load(lighting_uniform, &uniform_data->lighting);
         mg_uniform_load(texturing_uniform, &uniform_data->texturing);
-        mg_uniform_load(matrices_uniform, &uniform_data->matrices);
+
+        mg_matrix_load_projection(mat_projection);
+        mg_matrix_load(mat_model_view);
 
         // Bind the vertex buffer that was created above. All subsequent drawing
         // commands will now read from this buffer.

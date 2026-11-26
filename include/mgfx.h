@@ -21,23 +21,6 @@ typedef enum
     MGFX_FEATURE_ENV_MAP = (1<<0)   ///< Spherical environment mapping.
 } mgfx_features_t;
 
-/** @brief Data structure of a single matrix in the matrices uniform. */
-typedef struct
-{
-    int16_t  i[16];     ///< Integer parts of the matrix coefficients.
-    uint16_t f[16];     ///< Fractional parts of the matrix coefficients.
-} __attribute__((packed, aligned(16))) mgfx_matrix_t;
-
-_Static_assert(sizeof(mgfx_matrix_t) == MGFX_MATRIX_SIZE, "Matrix struct size is incorrect!");
-
-/** @brief Data structure of the matrices uniform. */
-typedef struct
-{
-    mgfx_matrix_t mvp;      ///< The model-view-projection matrix.
-    mgfx_matrix_t mv;       ///< The model-view matrix.
-    int16_t normal[16];     ///< The normal matrix.
-} __attribute__((packed, aligned(16))) mgfx_matrices_t;
-
 /** @brief Data structure of the texturing uniform. */
 typedef struct
 {
@@ -147,12 +130,6 @@ inline rsp_ucode_t *mgfx_get_shader_ucode(mgfx_features_t features)
     return &rsp_mgfx;
 }
 
-/** @brief Convert matrices parameters to the internal data structure of the matrices uniform.
- * @preview
- */
-LIBDRAGON_PREVIEW_API
-void mgfx_get_matrices(mgfx_matrices_t *dst, const mgfx_matrices_parms_t *parms);
-
 /** @brief Convert texturing parameters to the internal data structure of the texturing uniform.
  * @preview
  */
@@ -170,12 +147,6 @@ void mgfx_get_lighting(mgfx_lighting_t *dst, const mgfx_lighting_parms_t *parms)
  */
 LIBDRAGON_PREVIEW_API
 void mgfx_get_fog(mgfx_fog_t *dst, const mgfx_fog_parms_t *parms);
-
-/** @brief Set the value of the matrices uniform inline.
- * @preview
- */
-LIBDRAGON_PREVIEW_API
-void mgfx_set_matrices_inline(const mg_uniform_t *uniform, const mgfx_matrices_parms_t *parms);
 
 /** @brief Set the value of the texturing uniform inline.
  * @preview

@@ -214,6 +214,8 @@ DEFINE_RSP_UCODE(rsp_magma_clipping);
 
 static bool is_initialized = false;
 
+static mg_matrix_t *matrix_stack;
+
 /** @brief Overlay id of the magma ucode */
 uint32_t mg_overlay_id;
 
@@ -284,6 +286,11 @@ void mg_init(void)
     memcpy(overlay_data + RSP_MAGMA_MG_CLIPPING_TEXT, &clipping_code_phys, sizeof(clipping_code_phys));
     memcpy(overlay_data + RSP_MAGMA_MG_CLIPPING_TEXT_SIZE, &clipping_code_size, sizeof(clipping_code_size));
 
+    matrix_stack = malloc_uncached(MG_MATRIX_SIZE * MG_MATRIX_STACK_COUNT);
+    mg_rsp_state_t *state = mg_get_rsp_state();
+    state->matrix_ptr = PhysicalAddr(matrix_stack);
+    data_cache_hit_writeback_invalidate(state, sizeof(*state));
+
     rspq_init();
     mg_overlay_id = rspq_overlay_register(&rsp_magma);
 
@@ -294,7 +301,9 @@ void mg_close(void)
 {
     if (!is_initialized) return;
 
+    rspq_wait();
     rspq_overlay_unregister(mg_overlay_id);
+    free_uncached(matrix_stack);
     is_initialized = false;
 }
 
@@ -1154,4 +1163,13 @@ extern inline void mg_set_clip_factor(uint32_t factor);
 extern inline void mg_uniform_load(const mg_uniform_t *uniform, const void *data);
 extern inline void mg_uniform_load_inline(const mg_uniform_t *uniform, const void *data);
 extern inline void mg_bind_vertex_buffer(const void *buffer);
+extern inline void mg_matrix_stack(int advance, const mg_matrix_t *load_mat, bool multiply);
+extern inline void mg_matrix_push();
+extern inline void mg_matrix_pop();
+extern inline void mg_matrix_pop_count(uint32_t count);
+extern inline void mg_matrix_load(const mg_matrix_t *mat);
+extern inline void mg_matrix_multiply(const mg_matrix_t *mat);
+extern inline void mg_matrix_push_load(const mg_matrix_t *mat);
+extern inline void mg_matrix_push_multiply(const mg_matrix_t *mat);
+extern inline void mg_matrix_load_projection(const mg_matrix_t *mat);
 /// @endcond
