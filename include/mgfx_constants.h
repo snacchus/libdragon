@@ -67,21 +67,13 @@
  */
 #define MGFX_ATTRIBUTE_TEXCOORD         3
 
-/**
- * @brief Binding number of the "Matrices" uniform.
- * 
- * @see #mgfx_get_matrices
- * @see #mgfx_set_matrices_inline
- */
-#define MGFX_BINDING_MATRICES           0
-
 /** 
  * @brief Binding number of the "Texturing" uniform.
  * 
  * @see #mgfx_get_texturing
  * @see #mgfx_set_texturing_inline
  */
-#define MGFX_BINDING_TEXTURING          1
+#define MGFX_BINDING_TEXTURING          0
 
 /** 
  * @brief Binding number of the "Lighting" uniform.
@@ -89,7 +81,7 @@
  * @see #mgfx_get_lighting
  * @see #mgfx_set_lighting_inline
  */
-#define MGFX_BINDING_LIGHTING           2
+#define MGFX_BINDING_LIGHTING           1
 
 /**
  * @brief Binding number of the "Fog" uniform.
@@ -97,7 +89,7 @@
  * @see #mgfx_get_fog
  * @see #mgfx_set_fog_inline
  */
-#define MGFX_BINDING_FOG                3
+#define MGFX_BINDING_FOG                2
 
 /** @brief The maximum number of lights. */
 #define MGFX_LIGHT_COUNT_MAX    8
@@ -109,8 +101,6 @@
 #define MGFX_LIGHT_COLOR        8
 #define MGFX_LIGHT_INTENSITY    14
 #define MGFX_LIGHT_SIZE         16
-
-#define MGFX_MATRIX_SIZE        64
 
 #define MGFX_VTX_TEX_SHIFT      5
 

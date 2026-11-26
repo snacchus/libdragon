@@ -83,6 +83,15 @@
  *  * #mg_set_culling
  *  * #mg_set_clip_factor
  * 
+ * ### Matrix stack
+ * Magma provides a matrix stack as a built-in feature because it is such a ubiquitously needed feature of 3D pipelines.
+ * Virtually every vertex shader will require the MVP-matrix (model-view-projection) to transform vertices from model space into projection space.
+ * The model-view and normal matrices are also provided by default, since they are frequently used for lighting calculations.
+ * The stack itself can be used to manipulate the model-view matrix by loading, pushing and popping matrices. See for example #mg_matrix_load
+ * and #mg_matrix_push for more information. The normal matrix is automatically calculated by magma after every stack operation.
+ * The projection matrix needs to be set separately using #mg_matrix_load_projection. The MVP-matrix is also automatically calculated by magma.
+ * All matrix stack operations run on the RSP to take full advantage of its parallel vector processing and to make the matrices immediately accessible by shaders.
+ * 
  * ## How to draw geometry: Quick guide
  * At initialization:
  *  1. Initialize magma using #mg_init.
@@ -92,14 +101,15 @@
  * During the rendering loop:
  *  1. Bind the pipeline using #mg_pipeline_bind.
  *  2. Load uniforms using e.g. #mg_uniform_load.
- *  3. Set fixed function states:
+ *  3. Set up the model-view and projection matrices using e.g. #mg_matrix_load and #mg_matrix_load_projection.
+ *  4. Set fixed function states:
  *      1. The viewport, which is the area that geometry is drawn to (#mg_set_viewport).
  *      2. Geometry flags, which specify what type of triangles should be sent to the RDP (#mg_set_geometry_flags).
  *      3. The face culling mode (#mg_set_culling).
- *  4. Bind a pointer to your vertex data as the vertex buffer with #mg_bind_vertex_buffer.
- *  5. Draw the geometry by using one of the drawing commands, or by calling a rspq block with recorded drawing commands.
+ *  5. Bind a pointer to your vertex data as the vertex buffer with #mg_bind_vertex_buffer.
+ *  6. Draw the geometry by using one of the drawing commands, or by calling a rspq block with recorded drawing commands.
  * 
- * The order of steps in the rendering loop is not fixed, with some exceptions. Step 5 should obviously always happen last.
+ * The order of steps in the rendering loop is not fixed, with some exceptions. Step 6 should obviously always happen last.
  * Step 2 should usually happen after step 1, though there are exceptions (see #mg_pipeline_bind).
  * 
  * If there are different objects in your scene that share some properties, not all of the above steps need to be repeated for each object.
@@ -128,6 +138,7 @@
 #include "rsp.h"
 #include "rspq.h"
 #include "magma_types.h"
+#include "magma_constants.h"
 #include "debug.h"
 
 #ifdef __cplusplus
@@ -250,6 +261,7 @@ void mg_pipeline_bind(mg_pipeline_t *pipeline);
 
 /**
  * @brief Load data from the given pointer into a uniform.
+ * @preview
  * 
  * The data will not be read immediately. Instead, this operation is performed asynchronously
  * in the background. This means that the source data must remain valid until the loading has actually 
@@ -275,6 +287,7 @@ void mg_pipeline_bind(mg_pipeline_t *pipeline);
  * @see #mg_pipeline_bind
  * @see #mg_pipeline_is_uniform_compatible
  */
+LIBDRAGON_PREVIEW_API
 inline void mg_uniform_load(const mg_uniform_t *uniform, const void *data);
 
 /** 
@@ -300,6 +313,7 @@ void mg_uniform_load_raw(uint32_t offset, uint32_t size, const void *data);
 
 /**
  * @brief Load inline data into a uniform.
+ * @preview
  * 
  * This works just like #mg_uniform_load, except that the data is read immediately
  * and embedded into the internal stream of commands. This means there is no need
@@ -312,6 +326,7 @@ void mg_uniform_load_raw(uint32_t offset, uint32_t size, const void *data);
  * 
  * @see #mg_uniform_load
  */
+LIBDRAGON_PREVIEW_API
 inline void mg_uniform_load_inline(const mg_uniform_t *uniform, const void *data);
 
 /**
@@ -336,6 +351,7 @@ void mg_uniform_load_inline_raw(uint32_t offset, uint32_t size, const void *data
 
 /** 
  * @brief Set the culling mode for 3D geometry.
+ * @preview
  * 
  * Use this function to specify whether to cull back faces, front faces or turn off culling.
  * It is also possible to configure the winding direction of triangles.
@@ -347,10 +363,12 @@ void mg_uniform_load_inline_raw(uint32_t offset, uint32_t size, const void *data
  * 
  * @see #mg_culling_parms_t
  */ 
+LIBDRAGON_PREVIEW_API
 inline void mg_set_culling(const mg_culling_parms_t *culling);
 
 /** 
  * @brief Set the geometry flags for 3D geometry.
+ * @preview
  * 
  * The geometry flags specify which attributes should be transmitted to the RDP, the hardware rasterizer.
  * See #mg_geometry_flags_t for details.
@@ -361,6 +379,7 @@ inline void mg_set_culling(const mg_culling_parms_t *culling);
  * 
  * @see #mg_geometry_flags_t
  */
+LIBDRAGON_PREVIEW_API
 inline void mg_set_geometry_flags(mg_geometry_flags_t flags);
 
 /** 
@@ -379,6 +398,7 @@ void mg_set_viewport(const mg_viewport_t *viewport);
 
 /** 
  * @brief Set the viewport to fullscreen, using the provided display resolution.
+ * @preview
  * 
  * Can be recorded into blocks.
  * 
@@ -387,10 +407,12 @@ void mg_set_viewport(const mg_viewport_t *viewport);
  * @see #mg_viewport_t
  * @see #mg_set_viewport
  */
+LIBDRAGON_PREVIEW_API
 inline void mg_set_viewport_fullscreen(resolution_t res);
 
 /** 
  * @brief Set the clipping guard factor.
+ * @preview
  * 
  * This factor specifies the size of the clipping guard band in multiples of the viewport size.
  * The clipping guard band is a screen space region centered around the actual viewport.
@@ -405,10 +427,12 @@ inline void mg_set_viewport_fullscreen(resolution_t res);
  * 
  * @param[in]   factor      The clipping guard size factor.
  */
+LIBDRAGON_PREVIEW_API
 inline void mg_set_clip_factor(uint32_t factor);
 
 /** 
  * @brief Bind the vertex buffer to be used by subsequent vertex loading commands.
+ * @preview
  * 
  * All vertex load commands (issued using #mg_load_vertices) issued after this command will
  * use the specified buffer as their source, until this function is called again with
@@ -430,7 +454,162 @@ inline void mg_set_clip_factor(uint32_t factor);
  * 
  * @see #mg_load_vertices
  */
+LIBDRAGON_PREVIEW_API
 inline void mg_bind_vertex_buffer(const void *buffer);
+
+/**
+ * @brief Push the matrix stack without loading or multiplying another matrix.
+ * @preview
+ * 
+ * This effectively doesn't change the current matrix and only advances the stack position,
+ * copying the current matrix to the slot below the new top of the stack.
+ * 
+ * Can be recorded into blocks.
+ * 
+ * @see #mg_matrix_push_load
+ * @see #mg_matrix_push_multiply
+ * @see #mg_matrix_pop
+ */
+LIBDRAGON_PREVIEW_API
+inline void mg_matrix_push();
+
+/**
+ * @brief Pop a single matrix from the matrix stack.
+ * @preview
+ * 
+ * Can be recorded into blocks.
+ * 
+ * @see #mg_matrix_pop_count
+ * @see #mg_matrix_push
+ */
+LIBDRAGON_PREVIEW_API
+inline void mg_matrix_pop();
+
+/**
+ * @brief Pop multiple matrices from the matrix stack.
+ * @preview
+ * 
+ * This is effectively the same as calling #mg_matrix_pop multiple times,
+ * but done in a single operation and therefore more efficient.
+ * 
+ * Can be recorded into blocks.
+ * 
+ * @param[in] count The number of slots to pop from the stack.
+ * 
+ * @see #mg_matrix_pop
+ * @see #mg_matrix_push
+ */
+LIBDRAGON_PREVIEW_API
+inline void mg_matrix_pop_count(uint32_t count);
+
+/**
+ * @brief Load a matrix at the top of the matrix stack, completely replacing the current matrix.
+ * @preview
+ * 
+ * This does not modify the current stack position.
+ * 
+ * @note The matrix passed to this function is asynchronously accessed by the RSP via DMA.
+ * This means you need to make sure that the memory it occupies
+ * * is located in uncached memory or flushed back to RDRAM and
+ * * remains valid until the operation has been completed in the background.
+ * 
+ * Can be recorded into blocks.
+ * 
+ * @param [in] mat  Pointer to the matrix to load.
+ * 
+ * @see #mg_matrix_push_load
+ * @see #mg_matrix_multiply
+ */
+LIBDRAGON_PREVIEW_API
+inline void mg_matrix_load(const mg_matrix_t *mat);
+
+/**
+ * @brief Multiply the top of the matrix stack with the specified matrix.
+ * @preview
+ * 
+ * This replaces the top of the stack with the product and does not modify the current stack position.
+ * 
+ * @note The matrix passed to this function is asynchronously accessed by the RSP via DMA.
+ * This means you need to make sure that the memory it occupies
+ * * is located in uncached memory or flushed back to RDRAM and
+ * * remains valid until the operation has been completed in the background.
+ * 
+ * Can be recorded into blocks.
+ * 
+ * @param[in] mat   Pointer to the matrix to multiply.
+ * 
+ * @see #mg_matrix_load
+ * @see #mg_matrix_push_multiply
+ */
+LIBDRAGON_PREVIEW_API
+inline void mg_matrix_multiply(const mg_matrix_t *mat);
+
+/**
+ * @brief Push a matrix onto the matrix stack.
+ * @preview
+ * 
+ * This is effectively the same as calling #mg_matrix_push and #mg_matrix_load consecutively,
+ * but is done in a single operation and therefore more efficient.
+ * 
+ * @note The matrix passed to this function is asynchronously accessed by the RSP via DMA.
+ * This means you need to make sure that the memory it occupies
+ * * is located in uncached memory or flushed back to RDRAM and
+ * * remains valid until the operation has been completed in the background.
+ * 
+ * Can be recorded into blocks.
+ * 
+ * @param[in] mat   Pointer to the matrix to push.
+ * 
+ * @see #mg_matrix_push
+ * @see #mg_matrix_load
+ * @see #mg_matrix_push_multiply
+ */
+LIBDRAGON_PREVIEW_API
+inline void mg_matrix_push_load(const mg_matrix_t *mat);
+
+/**
+ * @brief Push and multiply a matrix onto the matrix stack.
+ * @preview
+ * 
+ * This is effectively the same as calling #mg_matrix_push and #mg_matrix_multiply consecutively,
+ * but is done in a single operation and therefore more efficient.
+ * 
+ * @note The matrix passed to this function is asynchronously accessed by the RSP via DMA.
+ * This means you need to make sure that the memory it occupies
+ * * is located in uncached memory or flushed back to RDRAM and
+ * * remains valid until the operation has been completed in the background.
+ * 
+ * Can be recorded into blocks.
+ * 
+ * @param[in] mat   Pointer to the matrix to push and multiply.
+ * 
+ * @see #mg_matrix_push
+ * @see #mg_matrix_multiply
+ * @see #mg_matrix_push_load
+ */
+LIBDRAGON_PREVIEW_API
+inline void mg_matrix_push_multiply(const mg_matrix_t *mat);
+
+/**
+ * @brief Load a projection matrix.
+ * @preview
+ * 
+ * The projection matrix is separate to the regular matrix stack and cannot be pushed or popped.
+ * The matrix in this slot is multiplied with the current model-view matrix (at the top of the stack)
+ * to yield the model-view-projection matrix (MVP), which can be used by vertex shaders to transform
+ * vertices from model space to projection space.
+ * 
+ * @note The matrix passed to this function is asynchronously accessed by the RSP via DMA.
+ * This means you need to make sure that the memory it occupies
+ * * is located in uncached memory or flushed back to RDRAM and
+ * * remains valid until the operation has been completed in the background.
+ * 
+ * @param[in] mat   Pointer to the matrix to load.
+ * 
+ * @see #mg_matrix_t
+ */
+LIBDRAGON_PREVIEW_API
+inline void mg_matrix_load_projection(const mg_matrix_t *mat);
 
 /** 
  * @brief Begin a batch of drawing commands.
@@ -614,26 +793,32 @@ enum
     MG_CMD_INLINE_UNIFORM_64    = 0xC,
     MG_CMD_INLINE_UNIFORM_128   = 0xD,
     MG_CMD_INLINE_UNIFORM_MAX   = 0xE,
+    MG_CMD_MATRIX_STACK         = 0xF,
 };
 
 typedef struct
 {
     uint16_t scale[4];
     uint16_t offset[4];
-} mg_rsp_viewport_t;
+} __attribute__((packed, aligned(16))) mg_rsp_viewport_t;
 
 typedef struct
 {
     mg_rsp_viewport_t viewport;
+    mg_matrix_t matrix_p;
+    mg_matrix_t matrix_mv;
+    mg_matrix_t matrix_mvp;
+    int16_t matrix_normal[12];
     uint16_t clip_factors[4];
     int16_t vertex_size[4];
     uint32_t shader_code;
     uint32_t shader_code_size;
     uint32_t vertex_buffer;
+    uint32_t matrix_ptr;
     uint16_t tri_cmd;
     uint8_t cull_mode;
     uint8_t output_offset;
-} __attribute__((packed)) mg_rsp_state_t;
+} __attribute__((packed, aligned(16))) mg_rsp_state_t;
 
 LIBDRAGON_PREVIEW_API
 inline void mg_cmd_set_byte(uint32_t offset, uint8_t value)
@@ -746,6 +931,64 @@ LIBDRAGON_PREVIEW_API
 inline void mg_bind_vertex_buffer(const void *buffer)
 {
     mg_cmd_set_word(offsetof(mg_rsp_state_t, vertex_buffer), PhysicalAddr(buffer));
+}
+
+LIBDRAGON_PREVIEW_API
+inline void mg_matrix_stack(int advance, const mg_matrix_t *load_mat, uint32_t flags)
+{
+    uint32_t advance_bytes = advance * MG_MATRIX_SIZE;
+    uint32_t arg1 = (advance_bytes & 0xFFFF) | (flags & 0xFFFF0000);
+    
+    mg_cmd_write(MG_CMD_MATRIX_STACK, PhysicalAddr(load_mat), arg1);
+}
+
+LIBDRAGON_PREVIEW_API
+inline void mg_matrix_push()
+{
+    mg_matrix_stack(1, NULL, 0);
+}
+
+LIBDRAGON_PREVIEW_API
+inline void mg_matrix_pop()
+{
+    mg_matrix_stack(-1, NULL, 0);
+}
+
+LIBDRAGON_PREVIEW_API
+inline void mg_matrix_pop_count(uint32_t count)
+{
+    assertf(count <= MG_MATRIX_STACK_COUNT, "Tried to pop %lu matrices, but the stack has only %u slots!", count, MG_MATRIX_STACK_COUNT);
+    mg_matrix_stack(-count, NULL, 0);
+}
+
+LIBDRAGON_PREVIEW_API
+inline void mg_matrix_load(const mg_matrix_t *mat)
+{
+    mg_matrix_stack(0, mat, MG_MTX_STACK_FLAG_LOAD);
+}
+
+LIBDRAGON_PREVIEW_API
+inline void mg_matrix_multiply(const mg_matrix_t *mat)
+{
+    mg_matrix_stack(0, mat, MG_MTX_STACK_FLAG_LOAD|MG_MTX_STACK_FLAG_MULT);
+}
+
+LIBDRAGON_PREVIEW_API
+inline void mg_matrix_push_load(const mg_matrix_t *mat)
+{
+    mg_matrix_stack(1, mat, MG_MTX_STACK_FLAG_LOAD);
+}
+
+LIBDRAGON_PREVIEW_API
+inline void mg_matrix_push_multiply(const mg_matrix_t *mat)
+{
+    mg_matrix_stack(1, mat, MG_MTX_STACK_FLAG_LOAD|MG_MTX_STACK_FLAG_MULT);
+}
+
+LIBDRAGON_PREVIEW_API
+inline void mg_matrix_load_projection(const mg_matrix_t *mat)
+{
+    mg_matrix_stack(0, mat, MG_MTX_STACK_FLAG_LOAD|MG_MTX_STACK_FLAG_PROJ);
 }
 /// @endcond
 

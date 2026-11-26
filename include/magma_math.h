@@ -10,10 +10,21 @@
 
 #include "preview.h"
 #include "fgeom.h"
+#include "magma_types.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+/**
+ * @brief Converts a 4x4 matrix to a RSP-compatible format.
+ * @preview
+ * 
+ * @see #fm_mat4_t
+ * @see #mg_matrix_t
+ */
+LIBDRAGON_PREVIEW_API
+void mg_matrix_convert(mg_matrix_t *out, fm_mat4_t *mat);
 
 /**
  * @brief Create a magma-compatible perspective projection matrix.

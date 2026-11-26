@@ -18,28 +18,6 @@ DEFINE_RSP_UCODE(rsp_mgfx);
 /** @brief mgfx environment mapping ucode overlay */
 DEFINE_RSP_UCODE(rsp_mgfx_env);
 
-static void mgfx_convert_matrix(mgfx_matrix_t *dst, const float *src)
-{
-    for (uint32_t i = 0; i < 16; i++)
-    {
-        int32_t fixed = src[i] * (1<<16);
-        dst->i[i] = (int16_t)((fixed & 0xFFFF0000) >> 16);
-        dst->f[i] = (uint16_t)(fixed & 0x0000FFFF);
-    }
-}
-
-void mgfx_get_matrices(mgfx_matrices_t *dst, const mgfx_matrices_parms_t *parms)
-{
-    mgfx_convert_matrix(&dst->mvp, parms->model_view_projection);
-    mgfx_convert_matrix(&dst->mv, parms->model_view);
-    
-    for (uint32_t i = 0; i < 16; i++)
-    {
-        int32_t v = parms->normal[i] * (1<<15);
-        dst->normal[i] = CLAMP(v, INT16_MIN, INT16_MAX);
-    }
-}
-
 void mgfx_get_texturing(mgfx_texturing_t *dst, const mgfx_texturing_parms_t *parms)
 {
     dst->tex_scale[0] = parms->scale[0];
@@ -115,13 +93,6 @@ void mgfx_get_fog(mgfx_fog_t *dst, const mgfx_fog_parms_t *parms)
     dst->offset_int = offset_i;
     dst->offset_frac = offset_f;
     dst->mask = is_disabled ? 0xFF : 0x77;
-}
-
-void mgfx_set_matrices_inline(const mg_uniform_t *uniform, const mgfx_matrices_parms_t *parms)
-{
-    mgfx_matrices_t matrices = {};
-    mgfx_get_matrices(&matrices, parms);
-    mg_uniform_load_inline(uniform, &matrices);
 }
 
 void mgfx_set_texturing_inline(const mg_uniform_t *uniform, const mgfx_texturing_parms_t *parms)

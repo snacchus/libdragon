@@ -10,6 +10,7 @@
 
 #include <stdint.h>
 #include "rsp.h"
+#include "magma_constants.h"
 
 /** 
  * @brief An instance of a vertex shader that has been configured with a specific vertex layout.
@@ -262,11 +263,8 @@ typedef enum
  * If enabled, each vertex will be assigned a unsigned 8-bit matrix index.
  * These indices are read in order from #mtx_indices with a stride of #mtx_indices_stride.
  * Spans of consecutive vertices with the same index will be read as batches.
- * Before each batch, the uniform specified by #matrix_uniform will automatically be loaded.
- * The pointer to load the value from is obtained as follows: `matrices + index * matrices_stride`.
- * 
- * NOTE: The uniform is *not* loaded inline. This means that the contents of #matrices need to remain
- *       valid until any actual loads have been performed (see #mg_uniform_load).
+ * Before each batch, the corresponding matrix will be automatically loaded via #mg_matrix_load.
+ * The pointer to load the matrix from is obtained as follows: `matrices + index * matrices_stride`.
  * 
  * @see #mg_draw
  * @see #mg_draw_indexed
@@ -279,7 +277,20 @@ typedef struct
     uint32_t mtx_indices_stride;                    ///< Number of bytes to advance to get to the next matrix index.
     const void *matrices;                           ///< Pointer to memory where matrix data is stored.
     uint32_t matrices_stride;                       ///< Number of bytes to advance to get to the next matrix.
-    mg_uniform_t matrix_uniform;                    ///< Uniform that is used to load matrix data.
 } mg_input_assembly_parms_t;
+
+/**
+ * @brief RSP-compatible representation of a 4x4 matrix.
+ * 
+ * @see #mg_matrix_convert to convert from #fm_mat4_t into this format.
+ * @see #mg_matrix_load and related functions for manipulating the matrix stack.
+ */
+typedef struct
+{
+    int16_t  i[4][4];     ///< Integer parts of the matrix coefficients.
+    uint16_t f[4][4];     ///< Fractional parts of the matrix coefficients.
+} __attribute__((packed, aligned(16))) mg_matrix_t;
+
+_Static_assert(sizeof(mg_matrix_t) == MG_MATRIX_SIZE, "Matrix struct size is incorrect!");
 
 #endif

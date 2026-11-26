@@ -5,6 +5,17 @@
 #include "magma_math.h"
 #include "assert.h"
 
+void mg_matrix_convert(mg_matrix_t *out, fm_mat4_t *mat)
+{
+    for (uint32_t i = 0; i < 4; i++) {
+        for (uint32_t j = 0; j < 4; j++) {
+            int32_t fixed = mat->m[i][j] * (1<<16);
+            out->i[i][j] = (int16_t)((fixed & 0xFFFF0000) >> 16);
+            out->f[i][j] = (uint16_t)(fixed & 0x0000FFFF);
+        }
+    }
+}
+
 void mg_mat4_perspective(fm_mat4_t *out, float fovy, float aspect, float z_near, float z_far)
 {
     assert(fovy != 0.0f);
