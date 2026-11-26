@@ -260,6 +260,7 @@ Mg_Clipping:
         RSPQ_DefineCommand MgCmd_LoadUniform,   MG_INLINE_UNIFORM_HEADER + 64
         RSPQ_DefineCommand MgCmd_LoadUniform,   MG_INLINE_UNIFORM_HEADER + 128
         RSPQ_DefineCommand MgCmd_LoadUniform,   248 # TODO: get rid of magic number
+        RSPQ_DefineCommand MgCmd_MatrixStack,   8
 	RSPQ_EndOverlayHeader
 
     .align 4
@@ -350,6 +351,214 @@ MgCmd_LoadUniform:
     j DMAIn
     srl t0, a1, 16
     
+    .endfunc
+
+    .func Mg_MatrixMult
+Mg_MatrixMult:
+    #define lhs          s4
+    #define rhs          s3
+    #define dst          s2
+    #define v___         $v29
+    #define vrhs_i       $v01
+    #define vrhs_f       $v02
+    #define vlhs0_i      $v03
+    #define vlhs0_f      $v04
+    #define vlhs1_i      $v05
+    #define vlhs1_f      $v06
+    #define vlhs2_i      $v07
+    #define vlhs2_f      $v08
+    #define vlhs3_i      $v09
+    #define vlhs3_f      $v10
+
+    move ra2, ra
+
+    ldv vlhs0_i.e0,  0x00,lhs
+    ldv vlhs0_i.e4,  0x00,lhs
+    ldv vlhs1_i.e0,  0x08,lhs
+    ldv vlhs1_i.e4,  0x08,lhs
+    ldv vlhs2_i.e0,  0x10,lhs
+    ldv vlhs2_i.e4,  0x10,lhs
+    ldv vlhs3_i.e0,  0x18,lhs
+    ldv vlhs3_i.e4,  0x18,lhs
+    ldv vlhs0_f.e0,  0x20,lhs
+    ldv vlhs0_f.e4,  0x20,lhs
+    ldv vlhs1_f.e0,  0x28,lhs
+    ldv vlhs1_f.e4,  0x28,lhs
+    ldv vlhs2_f.e0,  0x30,lhs
+    ldv vlhs2_f.e4,  0x30,lhs
+    ldv vlhs3_f.e0,  0x38,lhs
+    jal matrix_mult_partial
+    ldv vlhs3_f.e4,  0x38,lhs
+
+    addiu rhs, 0x10
+    addiu dst, 0x10
+    move ra, ra2
+    # fallthrough!
+
+matrix_mult_partial:
+    lqv vrhs_i, 0x00,rhs
+    lqv vrhs_f, 0x20,rhs
+
+    vmudl v___,   vlhs0_f, vrhs_f.h0
+    vmadm v___,   vlhs0_i, vrhs_f.h0
+    vmadn v___,   vlhs0_f, vrhs_i.h0
+    vmadh v___,   vlhs0_i, vrhs_i.h0
+
+    vmadl v___,   vlhs1_f, vrhs_f.h1
+    vmadm v___,   vlhs1_i, vrhs_f.h1
+    vmadn v___,   vlhs1_f, vrhs_i.h1
+    vmadh v___,   vlhs1_i, vrhs_i.h1
+
+    vmadl v___,   vlhs2_f, vrhs_f.h2
+    vmadm v___,   vlhs2_i, vrhs_f.h2
+    vmadn v___,   vlhs2_f, vrhs_i.h2
+    vmadh v___,   vlhs2_i, vrhs_i.h2
+
+    vmadl v___,   vlhs3_f, vrhs_f.h3
+    vmadm v___,   vlhs3_i, vrhs_f.h3
+    vmadn vrhs_f, vlhs3_f, vrhs_i.h3
+    vmadh vrhs_i, vlhs3_i, vrhs_i.h3
+
+    sqv vrhs_i, 0x00,dst
+    jr ra
+    sqv vrhs_f, 0x20,dst
+
+    #undef lhs
+    #undef rhs
+    #undef dst
+    #undef v___
+    #undef vrhs_i
+    #undef vrhs_f
+    #undef vlhs0_i
+    #undef vlhs0_f
+    #undef vlhs1_i
+    #undef vlhs1_f
+    #undef vlhs2_i
+    #undef vlhs2_f
+    #undef vlhs3_i
+    #undef vlhs3_f
+    .endfunc
+
+    #############################################################
+    # MgCmd_MatrixStack
+    # ARGS:
+    #   a0: Matrix RDRAM pointer
+    #   a1: Bit 31: Load flag
+    #       Bit 30: Multiply flag
+    #       Bit 29: Proj flag
+    #       Bit 15..0: Stack advance
+    #############################################################
+    .func MgCmd_MatrixStack
+MgCmd_MatrixStack:
+    #define stack_advance   v0
+    #define stack_ptr       s0
+    #define is_proj         t6
+    #define multiply        t7
+    #define current_ptr     s1
+    #define mult_lhs        s4
+    #define mult_rhs        s3
+    #define mult_dst        s2
+    #define normal_ptr      s5
+    #define norm_end        s6
+
+    lh stack_advance, CMD_ADDR(6, 8)
+    lw stack_ptr, %lo(MG_MATRIX_PTR)
+    
+    # The current matrix is MG_MATRIX_MV by default. If the proj flag is set, it's MG_MATRIX_P instead.
+    and is_proj, a1, MG_MTX_STACK_FLAG_PROJ
+    beqz is_proj, 1f
+    li current_ptr, %lo(MG_MATRIX_MV)
+    li current_ptr, %lo(MG_MATRIX_P)
+1:
+    move s4, current_ptr
+    # Save current matrix to stack if stack advance is greater than zero (push)
+    sub t5, zero, stack_advance
+    bltzal t5, DMAOutAsync
+    li t0, DMA_SIZE(MG_MATRIX_SIZE, 1)
+
+    # Load current matrix from stack if stack advance is less than zero (pop)
+    bltzal stack_advance, DMAInAsync
+    add stack_ptr, stack_advance
+
+    # If load flag is not set, skip ahead to updating mvp
+    bgez a1, update_secondary_matrices
+    sw stack_ptr, %lo(MG_MATRIX_PTR)
+
+    # If we are multiplying, load matrix to scratch space. Otherwise, we can just overwrite the current matrix directly.
+    and multiply, a1, MG_MTX_STACK_FLAG_MULT
+    beqz multiply, 1f
+    move s0, a0
+    li s4, %lo(MG_SCRATCH_MEM)
+1:
+
+    # Load matrix from the address specified by the command
+    jal DMAIn
+    move mult_dst, current_ptr
+
+    # Mulitply loaded matrix with current matrix if multiply flag is set
+    move mult_rhs, current_ptr
+    bnez multiply, Mg_MatrixMult
+    li ra, %lo(update_secondary_matrices)
+    
+update_secondary_matrices:
+    # Update normal matrix (only if current matrix is MV, since P doesn't affect the normal matrix)
+    bnez is_proj, 1f
+    addiu norm_end, current_ptr, 0x18
+
+    # Normalize the first three columns of the MV matrix as an approximation for the normal matrix (inverse transpose of MV)
+    #define vmvi        $v01
+    #define vmvf        $v02
+    #define vinvleni    $v03
+    #define vinvlenf    $v04
+    #define vtmpi       $v05
+    #define vtmpf       $v06
+    #define v___        $v29
+
+    li normal_ptr, %lo(MG_MATRIX_NORMAL) - 0x8
+
+normalize_mv_loop:
+    ldv vmvi, 0x00,current_ptr
+    ldv vmvf, 0x20,current_ptr
+
+    vmudl v___,     vmvf, vmvf
+    vmadm v___,     vmvi, vmvf
+    vmadn vinvlenf, vmvf, vmvi
+    vmadh vinvleni, vmvi, vmvi
+
+    addiu current_ptr, 0x8
+
+    vaddc vtmpf,    vinvlenf, vinvlenf.e1
+    vadd  vtmpi,    vinvleni, vinvleni.e1
+    vaddc vinvlenf, vtmpf,    vinvlenf.e2
+    vadd  vinvleni, vtmpi,    vinvleni.e2
+
+    addiu normal_ptr,  0x8
+
+    vrsqh v___.e0,     vinvleni.e0
+    vrsql vinvlenf.e0, vinvlenf.e0
+    vrsqh vinvleni.e0, vzero.e0
+
+    vmudl v___, vmvf, vinvlenf.e0
+    vmadm v___, vmvi, vinvlenf.e0
+    vmadn vmvf, vmvf, vinvleni.e0
+    vmadh vmvi, vmvi, vinvleni.e0
+    
+    # The result is shifted left by 7 due to vrsq.
+    # We shift left again by 8 so that vmvi contains the normalized column as a signed fraction in s.15 format,
+    # and the result is properly clamped.
+
+    vmudn v___, vmvf, K256
+    vmadh vmvi, vmvi, K256
+
+    blt current_ptr, norm_end, normalize_mv_loop
+    sdv vmvi, 0x00,normal_ptr
+
+1:
+    # Update MVP matrix
+    li mult_lhs, %lo(MG_MATRIX_P)
+    li mult_rhs, %lo(MG_MATRIX_MV)
+    li mult_dst, %lo(MG_MATRIX_MVP)
+    jal_and_j Mg_MatrixMult, RSPQ_Loop
     .endfunc
 
     #############################################################

@@ -151,12 +151,32 @@
  * The clipping routine will overwrite any currently loaded vertex shader when loaded in.
  * This will also restore the vertex shader bootstrapper (see above).
  * 
+ * ## Matrix stack
+ * 
+ * The stack consists of the "current" matrix, or the top of the stack, which is the one currently held in DMEM, and up to
+ * `MG_MATRIX_STACK_COUNT` entries below that, which are stored in RDRAM. When pushing to or popping from the stack, the RSP
+ * will save and load matrices via DMA.
+ * 
+ * Stack operations are implemented by a single command in the magma overlay: `MG_CMD_MATRIX_STACK`.
+ * This command can advance the stack pointer (in either direction), load a user-provided matrix and multiply it with the top of the stack in one operation.
+ * Via a special flag, the operation can be diverted to the projection matrix instead, though performing a stack advance is undefined in that case.
+ * 
+ * All public API functions (`mg_matrix_*`) are implemented by emitting a single instance of this command with the appropriate set of functionality enabled.
+ * For example:
+ * * #mg_matrix_push_load advances the stack by one (saving the current top to RDRAM) and loads the new matrix from the user-provided pointer directly into the top of the stack.
+ * * #mg_matrix_pop only advances the stack by minus one, loading the new top from RDRAM, and nothing else.
+ * * #mg_matrix_push_multiply performs the full set of functionality: Save the current top to RDRAM, advance the stack by one, load the user-provided matrix, and then multiply it with the current top.
+ * 
+ * After every operation that modifies the top of the stack, both the normal matrix and the MVP-matrix will be re-calculated
+ * automatically. This means that compound operations are usually preferable to multiple operations which are functionally identical.
+ * For example, #mg_matrix_push_multiply is equivalent to #mg_matrix_push plus #mg_matrix_multiply, but only performs the re-calculation once.
+ * When an operation targets the projection matrix, only the MVP-matrix is re-calculated.
+ * 
  * ### Skinning
  * 
  * Magma offers a CPU-side solution for skinning which is agnostic of any specific vertex shader.
- * The user simply needs to provide a list of matrix indices (bone indices) alongside the vertices,
- * a list of matrices, and the uniform which the matrices should be loaded into.
- * The drawing functions will automatically perform the uniform loads inbetween vertex batches.
+ * The user simply needs to provide a list of matrix indices (bone indices) alongside the vertices, and a list of matrices.
+ * The drawing functions will automatically perform the matrix loads inbetween vertex batches.
  * For details, see #mg_input_assembly_parms_t.
  */
 
@@ -213,6 +233,8 @@ DEFINE_RSP_UCODE(rsp_magma);
 DEFINE_RSP_UCODE(rsp_magma_clipping);
 
 static bool is_initialized = false;
+
+static mg_matrix_t *matrix_stack;
 
 /** @brief Overlay id of the magma ucode */
 uint32_t mg_overlay_id;
@@ -284,6 +306,11 @@ void mg_init(void)
     memcpy(overlay_data + RSP_MAGMA_MG_CLIPPING_TEXT, &clipping_code_phys, sizeof(clipping_code_phys));
     memcpy(overlay_data + RSP_MAGMA_MG_CLIPPING_TEXT_SIZE, &clipping_code_size, sizeof(clipping_code_size));
 
+    matrix_stack = malloc_uncached(MG_MATRIX_SIZE * MG_MATRIX_STACK_COUNT);
+    mg_rsp_state_t *state = mg_get_rsp_state();
+    state->matrix_ptr = PhysicalAddr(matrix_stack);
+    data_cache_hit_writeback_invalidate(state, sizeof(*state));
+
     rspq_init();
     mg_overlay_id = rspq_overlay_register(&rsp_magma);
 
@@ -294,7 +321,9 @@ void mg_close(void)
 {
     if (!is_initialized) return;
 
+    rspq_wait();
     rspq_overlay_unregister(mg_overlay_id);
+    free_uncached(matrix_stack);
     is_initialized = false;
 }
 
@@ -623,7 +652,8 @@ static void load_batch_with_mtx_indices(const mg_input_assembly_parms_t *input_a
             if (i != 0) {
                 mg_load_vertices(first + batch_offset, cache_offset + batch_offset, i - batch_offset);
             }
-            mg_uniform_load(&input_assembly_parms->matrix_uniform, ((const uint8_t*)input_assembly_parms->matrices) + mtx_index * input_assembly_parms->matrices_stride);
+            const void *matrix_ptr = ((const uint8_t*)input_assembly_parms->matrices) + mtx_index * input_assembly_parms->matrices_stride;
+            mg_matrix_load((const mg_matrix_t*)matrix_ptr);
             batch_offset = i;
             *prev_mtx_index = mtx_index;
         }
@@ -1157,4 +1187,13 @@ extern inline void mg_set_clip_factor(uint32_t factor);
 extern inline void mg_uniform_load(const mg_uniform_t *uniform, const void *data);
 extern inline void mg_uniform_load_inline(const mg_uniform_t *uniform, const void *data);
 extern inline void mg_bind_vertex_buffer(const void *buffer);
+extern inline void mg_matrix_stack(int advance, const mg_matrix_t *load_mat, uint32_t flags);
+extern inline void mg_matrix_push();
+extern inline void mg_matrix_pop();
+extern inline void mg_matrix_pop_count(uint32_t count);
+extern inline void mg_matrix_load(const mg_matrix_t *mat);
+extern inline void mg_matrix_multiply(const mg_matrix_t *mat);
+extern inline void mg_matrix_push_load(const mg_matrix_t *mat);
+extern inline void mg_matrix_push_multiply(const mg_matrix_t *mat);
+extern inline void mg_matrix_load_projection(const mg_matrix_t *mat);
 /// @endcond

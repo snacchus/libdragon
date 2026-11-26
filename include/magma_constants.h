@@ -45,7 +45,15 @@
 #define MG_VTX_SIZE                     40
 #define MG_VTX_SIZE2                    80
 
-#define MG_MAX_UNIFORMS_SIZE            0x200
+#define MG_MAX_UNIFORMS_SIZE            0x160
+
+#define MG_MATRIX_SIZE                  64
+#define MG_NORMAL_MATRIX_SIZE           24
+#define MG_MATRIX_STACK_COUNT           16
+
+#define MG_MTX_STACK_FLAG_PROJ          (1<<29)
+#define MG_MTX_STACK_FLAG_MULT          (1<<30)
+#define MG_MTX_STACK_FLAG_LOAD          (1<<31)
 
 /// @endcond
 
