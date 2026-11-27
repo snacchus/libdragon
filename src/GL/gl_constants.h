@@ -5,6 +5,7 @@
 #ifndef __GL_CONSTANTS
 #define __GL_CONSTANTS
 
+#include "../../include/magma_constants.h"
 #include "../../include/mgfx_constants.h"
 
 #define PIPELINE_FEATURE_COUNT          2
@@ -18,15 +19,11 @@
 #define VERTEX_UNIT_COUNT     1
 #define MATRIX_PALETTE_SIZE   32
 
-#define MATRICES_SIZE         160
-
 #define VERTEX_CACHE_SIZE     32
 
 #define CLIPPING_PLANE_COUNT  6
 #define CLIPPING_CACHE_SIZE   9
 #define CLIPPING_PLANE_SIZE   8
-
-#define MATRIX_SIZE           64
 
 #define TEX_COORD_COUNT         4
 #define TEX_GEN_COUNT           TEX_COORD_COUNT
@@ -176,10 +173,9 @@
 #define GLP_ATTRIBUTE_COLOR            2
 #define GLP_ATTRIBUTE_TEXCOORD         3
 
-#define GLP_BINDING_MATRICES           0
-#define GLP_BINDING_TEXTURING          1
-#define GLP_BINDING_LIGHTING           2
-#define GLP_BINDING_FOG                3
+#define GLP_BINDING_TEXTURING          0
+#define GLP_BINDING_LIGHTING           1
+#define GLP_BINDING_FOG                2
 
 #define GLP_VTX_POS_SHIFT      5
 #define GLP_VTX_TEX_SHIFT      8

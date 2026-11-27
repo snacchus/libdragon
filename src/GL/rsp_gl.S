@@ -269,10 +269,10 @@ GL_MatrixPushPop:
     
     bltz t2, 1f
     # If pushing the stack, post-increment the stack pointer after the DMA
-    li post_incr, MATRIX_SIZE
+    li post_incr, MG_MATRIX_SIZE
 
     # If popping the stack, pre-decrement the stack pointer before the DMA
-    addi s0, -MATRIX_SIZE
+    addi s0, -MG_MATRIX_SIZE
     # Also mark the matrix as dirty
     jal GL_MatrixMarkDirty
     move post_incr, zero
@@ -284,7 +284,7 @@ GL_MatrixPushPop:
     sw s1, %lo(GL_MATRIX_POINTERS)(stack_ptr)
 
     # Do DMA
-    li t0, DMA_SIZE(MATRIX_SIZE, 1)
+    li t0, DMA_SIZE(MG_MATRIX_SIZE, 1)
     jal_and_j DMAExec, RSPQ_Loop
 
 GLCmd_MatrixLoad:
@@ -482,7 +482,7 @@ GLCmd_SetPaletteIdx:
     add s0, t3
     li s4, %lo(GL_MATRIX_PALETTE)
     jal DMAOutAsync
-    li t0, DMA_SIZE(MATRIX_SIZE, 1)
+    li t0, DMA_SIZE(MG_MATRIX_SIZE, 1)
 
     add s0, a0, t3
     jal_and_j DMAIn, RSPQ_Loop

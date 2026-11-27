@@ -46,6 +46,10 @@ temp_state {
     extern u8 MG_STATE_STAGING_END;
 
     u16 MG_VIEWPORT[8];
+    vec16 MG_MATRIX_P[4];
+    vec16 MG_MATRIX_MV[4];
+    vec16 MG_MATRIX_MVP[4];
+    u8  MG_MATRIX_NORMAL[24];
     u16 MG_CLIP_FACTORS[4];
     u16 MG_VERTEX_SIZE[4];
     u32 MG_SHADER_TEXT;
@@ -54,10 +58,6 @@ temp_state {
     u16 MG_TRI_CMD;
     u8 MG_CULL_MODE;
     u8 MG_OUTPUT_OFFSET;
-
-    vec16 MATRICES_MVP[4];
-    vec16 MATRICES_MV[4];
-    vec16 MATRICES_NORMAL[2];
 
     vec16 TEXTURE_MATRIX[3];
     s16 TEXTURE_SIZE[2];
@@ -77,21 +77,6 @@ temp_state {
 }
 
 function DmaMagmaState();
-function GL_MtxMult();
-
-macro MakeNormalMatrix(vec32 m0, vec32 m1)
-{
-    // TODO: transpose inverse
-
-    // Multiply by 0x7FFF to convert to s0.15 with proper saturation
-    vec16 c;
-    c.x = 0x7FFF;
-    m0 = m0 * c.x;
-    m1 = m1 * c.x;
-
-    store(m0:sint, MATRICES_NORMAL, 0x00);
-    store(m1:sint, MATRICES_NORMAL, 0x10);
-}
 
 command<8> GLCmd_PreInitMagma(u32 statePtr, u32 client_flags)
 {
@@ -195,80 +180,6 @@ command<8> GLCmd_PreInitMagma(u32 statePtr, u32 client_flags)
     {
         u8 cull = load(GL_TRI_CULL, 0);
         store(cull, MG_CULL_MODE, 0);
-    }
-
-    // Matrices
-    {
-        u32<$s0> rdram_ptr;
-        u16<$s4> dmem_ptr;
-        u16<$s5> mtx_lhs;
-        u16<$s6> mtx_rhs;
-        u16<$s7> mtx_dst;
-
-        mtx_lhs = GL_MATRIX_PROJECTION;
-        mtx_dst = MATRICES_MVP;
-
-        u32 palette_enabled = flags & 0x4000; // FLAG_MATRIX_PALETTE
-        if (palette_enabled != 0)
-        {
-            u32 palette_index = load(GL_STATE_PALETTE_INDEX);
-            rdram_ptr = load(GL_PALETTE_PTR);
-            rdram_ptr += palette_index;
-            dmem_ptr = GL_MATRIX_PALETTE;
-            dma_out_async(dmem_ptr, rdram_ptr, MATRIX_SIZE);
-
-            mtx_rhs = MATRICES_MV;
-
-            dmem_ptr = MATRICES_MVP;
-            rdram_ptr = load(GL_PALETTE_PTR);
-            u16 i = 0;
-            while (i < MATRIX_PALETTE_SIZE) {
-                dma_in(dmem_ptr, rdram_ptr, MATRICES_SIZE);
-
-                vec32 m0;
-                vec32 m1;
-                m0:sint   = load(MATRICES_MV, 0x00);
-                m1:sint   = load(MATRICES_MV, 0x10);
-                m0:ufract = load(MATRICES_MV, 0x20);
-                m1:ufract = load(MATRICES_MV, 0x30);
-
-                MakeNormalMatrix(m0, m1);
-
-                // TODO: reuse modelview matrix already loaded into registers
-                GL_MtxMult();
-                dma_out_async(dmem_ptr, rdram_ptr, MATRICES_SIZE);
-                rdram_ptr += MATRICES_SIZE;
-                i += 1;
-            }
-
-            u8 cur_mtx_index = load(GL_CUR_MTX_INDEX);
-            u32 tmp = cur_mtx_index << 7;
-            palette_index = cur_mtx_index << 5;
-            palette_index += tmp; // cur_mtx_index * (128 + 32)
-
-            rdram_ptr = load(GL_PALETTE_PTR);
-            rdram_ptr += palette_index;
-            dma_in(dmem_ptr, rdram_ptr, MATRICES_SIZE);
-        }
-        else
-        {
-            mtx_rhs = GL_MATRIX_MODELVIEW;
-            GL_MtxMult();
-
-            vec32 m0;
-            vec32 m1;
-            m0:sint   = load(GL_MATRIX_MODELVIEW, 0x00);
-            m1:sint   = load(GL_MATRIX_MODELVIEW, 0x10);
-            m0:ufract = load(GL_MATRIX_MODELVIEW, 0x20);
-            m1:ufract = load(GL_MATRIX_MODELVIEW, 0x30);
-
-            store(m0:sint, MATRICES_MV, 0x00);
-            store(m1:sint, MATRICES_MV, 0x10);
-            store(m0:ufract, MATRICES_MV, 0x20);
-            store(m1:ufract, MATRICES_MV, 0x30);
-
-            MakeNormalMatrix(m0, m1);
-        }
     }
 
     // Texturing

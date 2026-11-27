@@ -28,6 +28,8 @@ uint32_t gl2_overlay_id;
 
 gl_state_t *state;
 
+static gl_server_state_t *server_state;
+
 uint32_t gl_get_type_size(GLenum type)
 {
     switch (type) {
@@ -64,9 +66,7 @@ void gl_init()
 
     gl_texture_init();
 
-    void *gl_overlay_state = rspq_overlay_get_state(&rsp_gl);
-
-    gl_server_state_t *server_state = UncachedAddr(gl_overlay_state);
+    server_state = rspq_overlay_get_state(&rsp_gl);
     memset(server_state, 0, sizeof(gl_server_state_t));
 
     memcpy(&server_state->bound_textures[0], state->default_textures[0].srv_object, sizeof(gl_srv_texture_object_t));
@@ -100,20 +100,20 @@ void gl_init()
     server_state->tex_gen.integer[1][0][1] = 1;
     server_state->tex_gen.integer[1][1][1] = 1;
 
-    state->matrix_stacks[0] = malloc_uncached(sizeof(gl_pipeline_matrix_t) * MODELVIEW_STACK_SIZE);
-    state->matrix_stacks[1] = malloc_uncached(sizeof(gl_pipeline_matrix_t) * PROJECTION_STACK_SIZE);
-    state->matrix_stacks[2] = malloc_uncached(sizeof(gl_pipeline_matrix_t) * TEXTURE_STACK_SIZE);
-    state->matrix_palette = malloc_uncached(sizeof(gl_pipeline_matrices_t) * MATRIX_PALETTE_SIZE);
+    state->matrix_stacks[0] = malloc_uncached(sizeof(mg_matrix_t) * MODELVIEW_STACK_SIZE);
+    state->matrix_stacks[1] = malloc_uncached(sizeof(mg_matrix_t) * PROJECTION_STACK_SIZE);
+    state->matrix_stacks[2] = malloc_uncached(sizeof(mg_matrix_t) * TEXTURE_STACK_SIZE);
+    state->matrix_palette = malloc_uncached(sizeof(mg_matrix_t) * MATRIX_PALETTE_SIZE);
     assertf(state->matrix_stacks[0] && state->matrix_stacks[1] && state->matrix_stacks[2] && state->matrix_palette,
         "Out of memory");
-    memset(state->matrix_palette, 0xff, sizeof(gl_pipeline_matrices_t) * MATRIX_PALETTE_SIZE);
+    memset(state->matrix_palette, 0xff, sizeof(mg_matrix_t) * MATRIX_PALETTE_SIZE);
 
     server_state->matrix_pointers[0] = PhysicalAddr(state->matrix_stacks[0]);
     server_state->matrix_pointers[1] = PhysicalAddr(state->matrix_stacks[1]);
     server_state->matrix_pointers[2] = PhysicalAddr(state->matrix_stacks[2]);
     server_state->matrix_pointers[3] = PhysicalAddr(state->matrix_palette);
 
-    server_state->palette_index = offsetof(gl_pipeline_matrices_t, mv);
+    server_state->palette_index = 0;
 
     server_state->flags |= FLAG_FINAL_MTX_DIRTY;
 
@@ -140,6 +140,8 @@ void gl_init()
     server_state->light_ambient[3] = 0x7FFF; // 1.0
 
     server_state->dither_mode = DITHER_SQUARE_SQUARE << (SOM_ALPHADITHER_SHIFT - 32);
+
+    data_cache_hit_writeback_invalidate(server_state, sizeof(*server_state));
     
     gl_overlay_id = rspq_overlay_register(&rsp_gl);
     gl2_overlay_id = rspq_overlay_register(&rsp_gl2);
@@ -180,6 +182,11 @@ void gl_close()
     free_uncached(state->matrix_palette);    
 
     free(state);
+}
+
+gl_server_state_t *gl_get_server_state()
+{
+    return server_state;
 }
 
 void gl_reset_uploaded_texture()

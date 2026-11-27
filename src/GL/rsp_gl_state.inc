@@ -7,10 +7,10 @@
 ############################################################
 GL_STATE:
     GL_MATRICES:
-        GL_MATRIX_MODELVIEW:    .ds.b   MATRIX_SIZE
-        GL_MATRIX_PROJECTION:   .ds.b   MATRIX_SIZE
-        GL_MATRIX_TEXTURE:      .ds.b   MATRIX_SIZE
-        GL_MATRIX_PALETTE:      .ds.b   MATRIX_SIZE
+        GL_MATRIX_MODELVIEW:    .ds.b   MG_MATRIX_SIZE
+        GL_MATRIX_PROJECTION:   .ds.b   MG_MATRIX_SIZE
+        GL_MATRIX_TEXTURE:      .ds.b   MG_MATRIX_SIZE
+        GL_MATRIX_PALETTE:      .ds.b   MG_MATRIX_SIZE
     GL_LIGHTS:              .ds.b   GLP_LIGHT_SIZE * LIGHT_COUNT
     GL_TEX_GEN:             .ds.b   TEX_GEN_STRUCT_SIZE
     GL_VIEWPORT_SCALE:      .half   0,0,0,0

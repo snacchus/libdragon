@@ -21,6 +21,7 @@
 #include "array_convert.h"
 #include "pipelines.h"
 #include "mg_ex.h"
+#include "rsp_pipeline.h"
 
 _Static_assert(BEGIN_END_BUFFER_SIZE <= MG_VERTEX_CACHE_COUNT);
 
@@ -299,10 +300,22 @@ static uint32_t get_client_flags()
     return client_flags;
 }
 
+static void sync_matrix_stack()
+{
+    // The server state is not actually up to date in RDRAM, but doesn't need to be,
+    // because we don't access it from the CPU and only pass the pointer here.
+    // The state will be saved back to RDRAM before switching to the magma overlay.
+    gl_server_state_t *server_state = gl_get_server_state();
+    mg_matrix_load(&server_state->matrix_modelview);
+    mg_matrix_load_projection(&server_state->matrix_projection);
+}
+
 static void magma_init()
 {
     uint32_t client_flags = get_client_flags();
     gl2_write(GL_CMD_PRE_INIT_MAGMA, magma_rsp_state, client_flags);
+
+    sync_matrix_stack();
 }
 
 static void gl_rsp_begin(GLenum mode)
@@ -490,8 +503,7 @@ static void gl_rsp_vertex(const void *value, GLenum type, uint32_t size)
 
 static void load_matrix(uint8_t mtx_index)
 {
-    const mg_uniform_t *uniform = get_matrices_uniform();
-    mg_uniform_load(uniform, state->matrix_palette + mtx_index);
+    // TODO
 }
 
 static void gl_rsp_mtx_index(const uint8_t *mtx_index)

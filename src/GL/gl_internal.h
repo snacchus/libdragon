@@ -168,20 +168,6 @@ typedef struct {
 } gl_matrix_target_t;
 
 typedef struct {
-    int16_t  i[4][4];
-    uint16_t f[4][4];
-} gl_pipeline_matrix_t;
-_Static_assert(sizeof(gl_pipeline_matrix_t) == MATRIX_SIZE, "Matrix size does not match");
-
-typedef struct
-{
-    gl_pipeline_matrix_t mvp;
-    gl_pipeline_matrix_t mv;
-    int16_t normal[16];
-} gl_pipeline_matrices_t;
-_Static_assert(sizeof(gl_pipeline_matrices_t) == MATRICES_SIZE, "Matrices size doesn't match!");
-
-typedef struct {
     uint16_t width;
     uint16_t height;
     uint16_t internal_format;
@@ -449,9 +435,8 @@ typedef struct {
 
     gl_buffer_object_t *array_buffer;
 
-    gl_pipeline_matrix_t *matrix_stacks[3];
-    gl_pipeline_matrices_t *matrix_palette;
-    const mg_uniform_t *matrices_uniform;
+    mg_matrix_t *matrix_stacks[3];
+    mg_matrix_t *matrix_palette;
 
     GLboolean unpack_swap_bytes;
     GLboolean unpack_lsb_first;
@@ -485,7 +470,10 @@ typedef struct {
 } gl_pipeline_data_t;
 
 typedef struct {
-    gl_pipeline_matrix_t matrices[4];
+    mg_matrix_t matrix_modelview;
+    mg_matrix_t matrix_projection;
+    mg_matrix_t matrix_texture;
+    mg_matrix_t matrix_palette;
     gl_pipeline_light_t lights[LIGHT_COUNT];
     gl_tex_gen_soa_t tex_gen;
     int16_t viewport_scale[4];
@@ -537,9 +525,11 @@ typedef struct {
     uint16_t tex_env_mode;
     uint8_t alpha_ref;
     uint8_t palette_dirty[PALETTE_DIRTY_FLAGS_SIZE];
-} __attribute__((aligned(8), packed)) gl_server_state_t;
+} __attribute__((aligned(16), packed)) gl_server_state_t;
 
 _Static_assert((offsetof(gl_server_state_t, bound_textures) & 0x7) == 0, "Bound textures must be aligned to 8 bytes in server state");
+
+gl_server_state_t *gl_get_server_state();
 
 void gl_matrix_init();
 void gl_texture_init();
@@ -790,7 +780,7 @@ inline void gl_set_current_mtx_index(GLubyte *index)
 
 inline void gl_set_palette_idx(uint32_t index)
 {
-    gl_write(GL_CMD_SET_PALETTE_IDX, index * sizeof(gl_pipeline_matrices_t) + offsetof(gl_pipeline_matrices_t, mv));
+    gl_write(GL_CMD_SET_PALETTE_IDX, index * sizeof(mg_matrix_t));
 }
 
 inline color_t color_from_floats(const float color[4])

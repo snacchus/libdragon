@@ -71,17 +71,3 @@ void update_pipelines_from_layout(const vertex_layout_t *vertex_layout)
     mg_pipeline_t **pipelines = get_or_create_pipelines(vertex_layout);
     assign_pipelines(pipelines);
 }
-
-static const mg_uniform_t *get_matrices_uniform_from_pipelines(mg_pipeline_t **pipelines)
-{
-    return mg_pipeline_get_uniform(pipelines[0], GLP_BINDING_MATRICES);
-}
-
-const mg_uniform_t *get_matrices_uniform()
-{
-    if (state->matrices_uniform == NULL) {
-        mg_pipeline_t **pipelines = get_or_create_pipelines(&state->begin_end_layout);
-        state->matrices_uniform = get_matrices_uniform_from_pipelines(pipelines);
-    }
-    return state->matrices_uniform;
-}
