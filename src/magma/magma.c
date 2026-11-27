@@ -164,7 +164,7 @@
  * All public API functions (`mg_matrix_*`) are implemented by emitting a single instance of this command with the appropriate set of functionality enabled.
  * For example:
  * * #mg_matrix_push_load advances the stack by one (saving the current top to RDRAM) and loads the new matrix from the user-provided pointer directly into the top of the stack.
- * * #mg_matrix_pop for only advances the stack by minus one, loading the new top from RDRAM, and nothing else.
+ * * #mg_matrix_pop only advances the stack by minus one, loading the new top from RDRAM, and nothing else.
  * * #mg_matrix_push_multiply performs the full set of functionality: Save the current top to RDRAM, advance the stack by one, load the user-provided matrix, and then multiply it with the current top.
  * 
  * After every operation that modifies the top of the stack, both the normal matrix and the MVP-matrix will be re-calculated
