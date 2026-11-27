@@ -122,7 +122,7 @@ typedef struct mgfx_node_s {
     mgfx_instance_t *instance;
     mgfx_transform_t transform;
     uint32_t flags;
-    mgfx_matrices_t *matrices;
+    mg_matrix_t *matrix;
 } mgfx_node_t;
 
 typedef struct mgfx_instance_s {

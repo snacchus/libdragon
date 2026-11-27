@@ -256,8 +256,8 @@ mgfx_instance_t *mgfx_model_instantiate(mgfx_model_t *model, mgfx_instance_confi
 
 static void free_node(mgfx_node_t *node)
 {
-    if (node->matrices) {
-        free_uncached(node->matrices);
+    if (node->matrix) {
+        free_uncached(node->matrix);
     }
 }
 
