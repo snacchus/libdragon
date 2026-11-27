@@ -150,6 +150,27 @@
  * 
  * The clipping routine will overwrite any currently loaded vertex shader when loaded in.
  * This will also restore the vertex shader bootstrapper (see above).
+ * 
+ * ## Matrix stack
+ * 
+ * The stack consists of the "current" matrix, or the top of the stack, which is the one currently held in DMEM, and up to
+ * `MG_MATRIX_STACK_COUNT` entries below that, which are stored in RDRAM. When pushing to or popping from the stack, the RSP
+ * will save and load matrices via DMA.
+ * 
+ * Stack operations are implemented by a single command in the magma overlay: `MG_CMD_MATRIX_STACK`.
+ * This command can advance the stack pointer (in either direction), load a user-provided matrix and multiply it with the top of the stack in one operation.
+ * Via a special flag, the operation can be diverted to the projection matrix instead, though performing a stack advance is undefined in that case.
+ * 
+ * All public API functions (`mg_matrix_*`) are implemented by emitting a single instance of this command with the appropriate set of functionality enabled.
+ * For example:
+ * * #mg_matrix_push_load advances the stack by one (saving the current top to RDRAM) and loads the new matrix from the user-provided pointer directly into the top of the stack.
+ * * #mg_matrix_pop for only advances the stack by minus one, loading the new top from RDRAM, and nothing else.
+ * * #mg_matrix_push_multiply performs the full set of functionality: Save the current top to RDRAM, advance the stack by one, load the user-provided matrix, and then multiply it with the current top.
+ * 
+ * After every operation that modifies the top of the stack, both the normal matrix and the MVP-matrix will be re-calculated
+ * automatically. This means that compound operations are usually preferable to multiple operations which are functionally identical.
+ * For example, #mg_matrix_push_multiply is equivalent to #mg_matrix_push plus #mg_matrix_multiply, but only performs the re-calculation once.
+ * When an operation targets the projection matrix, only the MVP-matrix is re-calculated.
  */
 
 #include "magma_internal.h"

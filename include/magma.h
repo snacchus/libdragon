@@ -84,7 +84,13 @@
  *  * #mg_set_clip_factor
  * 
  * ### Matrix stack
- * TODO
+ * Magma provides a matrix stack as a built-in feature because it is such a ubiquitously needed feature of 3D pipelines.
+ * Virtually every vertex shader will require the MVP-matrix (model-view-projection) to transform vertices from model space into projection space.
+ * The model-view and normal matrices are also provided by default, since they are frequently used for lighting calculations.
+ * The stack itself can be used to manipulate the model-view matrix by loading, pushing and popping matrices. See for example #mg_matrix_load
+ * and #mg_matrix_push for more information. The normal matrix is automatically calculated by magma after every stack operation.
+ * The projection matrix needs to be set separately using #mg_matrix_load_projection. The MVP-matrix is also automatically calculated by magma.
+ * All matrix stack operations run on the RSP to take full advantage of its parallel vector processing and to make the matrices immediately accessible by shaders.
  * 
  * ## How to draw geometry: Quick guide
  * At initialization:
@@ -95,7 +101,7 @@
  * During the rendering loop:
  *  1. Bind the pipeline using #mg_pipeline_bind.
  *  2. Load uniforms using e.g. #mg_uniform_load.
- *  3. Set up the matrix stack and the projection matrix using e.g. #mg_matrix_load and #mg_matrix_load_projection.
+ *  3. Set up the model-view and projection matrices using e.g. #mg_matrix_load and #mg_matrix_load_projection.
  *  4. Set fixed function states:
  *      1. The viewport, which is the area that geometry is drawn to (#mg_set_viewport).
  *      2. Geometry flags, which specify what type of triangles should be sent to the RDP (#mg_set_geometry_flags).
@@ -593,13 +599,13 @@ LIBDRAGON_PREVIEW_API
 inline void mg_matrix_push_multiply(const mg_matrix_t *mat);
 
 /**
- * @brief Load a matrix into the projection slot of the matrix stack.
+ * @brief Load a projection matrix.
  * @preview
  * 
- * The projection slot is separate to the regular matrix stack and cannot be pushed or popped.
+ * The projection matrix is separate to the regular matrix stack and cannot be pushed or popped.
  * The matrix in this slot is multiplied with the current model-view matrix (at the top of the stack)
- * to yield the model-view-projection matrix (MVP), which is then (usually) used by the vertex shader
- * to transform vertices from model space to projection space.
+ * to yield the model-view-projection matrix (MVP), which can be used by vertex shaders to transform
+ * vertices from model space to projection space.
  * 
  * @note The matrix passed to this function is asynchronously accessed by the RSP via DMA.
  * This means you need to make sure that the memory it occupies
