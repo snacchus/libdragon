@@ -171,6 +171,13 @@
  * automatically. This means that compound operations are usually preferable to multiple operations which are functionally identical.
  * For example, #mg_matrix_push_multiply is equivalent to #mg_matrix_push plus #mg_matrix_multiply, but only performs the re-calculation once.
  * When an operation targets the projection matrix, only the MVP-matrix is re-calculated.
+ * 
+ * ### Skinning
+ * 
+ * Magma offers a CPU-side solution for skinning which is agnostic of any specific vertex shader.
+ * The user simply needs to provide a list of matrix indices (bone indices) alongside the vertices, and a list of matrices.
+ * The drawing functions will automatically perform the matrix loads inbetween vertex batches.
+ * For details, see #mg_input_assembly_parms_t.
  */
 
 #include "magma_internal.h"
@@ -628,6 +635,35 @@ void mg_uniform_load_inline_raw(uint32_t offset, uint32_t size, const void *data
     rspq_write_end(&w);
 }
 
+static void load_batch_with_mtx_indices(const mg_input_assembly_parms_t *input_assembly_parms, uint32_t first, uint32_t count, uint32_t cache_offset, uint8_t *prev_mtx_index)
+{
+    if (input_assembly_parms->mtx_indices == NULL) {
+        mg_load_vertices(first, cache_offset, count);
+        return;
+    }
+
+    const uint8_t *mtx_indices = (const uint8_t*)input_assembly_parms->mtx_indices;
+    uint32_t batch_offset = 0;
+
+    for (size_t i = 0; i < count; i++)
+    {
+        uint8_t mtx_index = mtx_indices[(first + i) * input_assembly_parms->mtx_indices_stride];
+        if (mtx_index != *prev_mtx_index) {
+            if (i != 0) {
+                mg_load_vertices(first + batch_offset, cache_offset + batch_offset, i - batch_offset);
+            }
+            const void *matrix_ptr = ((const uint8_t*)input_assembly_parms->matrices) + mtx_index * input_assembly_parms->matrices_stride;
+            mg_matrix_load((const mg_matrix_t*)matrix_ptr);
+            batch_offset = i;
+            *prev_mtx_index = mtx_index;
+        }
+    }
+
+    if (batch_offset < count) {
+        mg_load_vertices(first + batch_offset, cache_offset + batch_offset, count - batch_offset);
+    }
+}
+
 /** @brief The maximum number of separate triangles that can fit into the vertex cache. */
 #define TRI_LIST_ADVANCE_COUNT ROUND_DOWN(MG_VERTEX_CACHE_COUNT, 3)
 
@@ -654,12 +690,14 @@ void mg_draw(const mg_input_assembly_parms_t *input_assembly_parms, uint32_t ver
         break;
     }
 
+    uint8_t mtx_index = UINT8_MAX;
+
     for (uint32_t current_vertex = 0; current_vertex < vertex_count; current_vertex += advance_count - cache_offset)
     {
         cache_offset = next_cache_offset;
         uint32_t load_count = MIN(batch_size - cache_offset, vertex_count - current_vertex);
 
-        mg_load_vertices(current_vertex + first_vertex, cache_offset, load_count);
+        load_batch_with_mtx_indices(input_assembly_parms, current_vertex + first_vertex, load_count, cache_offset, &mtx_index);
 
         switch (input_assembly_parms->primitive_topology) {
             case MG_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST:
@@ -858,13 +896,13 @@ static uint8_t vertex_cache_get(const vertex_cache *cache, uint16_t index)
     return cache_index;
 }
 
-static void vertex_cache_load(const vertex_cache *cache, int32_t offset, uint32_t cache_offset)
+static void vertex_cache_load(const vertex_cache *cache, int32_t offset, uint32_t cache_offset, const mg_input_assembly_parms_t *assembly_parms, uint8_t *mtx_index)
 {
     vertex_cache_block *block = cache->head;
     while (block)
     {
         if (block->count > 0) {
-            mg_load_vertices(block->start + offset, cache_offset, block->count);
+            load_batch_with_mtx_indices(assembly_parms, block->start + offset, block->count, cache_offset, mtx_index);
             cache_offset += block->count;
         }
 
@@ -885,7 +923,7 @@ static void vertex_cache_dump(const vertex_cache *cache)
 }
 #endif
 
-static uint32_t prepare_batch(const mg_input_assembly_parms_t *assembly_parms, const uint16_t *indices, int32_t vertex_offset, uint32_t max_count, vertex_cache *cache, uint32_t windup, uint32_t advance, uint32_t cache_offset)
+static uint32_t prepare_batch(const mg_input_assembly_parms_t *assembly_parms, const uint16_t *indices, int32_t vertex_offset, uint32_t max_count, vertex_cache *cache, uint32_t windup, uint32_t advance, uint32_t cache_offset, uint8_t *mtx_index)
 {
     vertex_cache_clear(cache);
 
@@ -946,7 +984,7 @@ static uint32_t prepare_batch(const mg_input_assembly_parms_t *assembly_parms, c
     vertex_cache_dump(cache);
     #endif
 
-    vertex_cache_load(cache, vertex_offset, cache_offset);
+    vertex_cache_load(cache, vertex_offset, cache_offset, assembly_parms, mtx_index);
     return count;
 }
 
@@ -1070,9 +1108,11 @@ void mg_draw_indexed(const mg_input_assembly_parms_t *input_assembly_parms, cons
 
     uint32_t cache_offset = 0;
 
+    uint8_t mtx_index = UINT8_MAX;
+
     while (current_index < index_count - windup + cache_offset)
     {
-        uint32_t batch_index_count = prepare_batch(input_assembly_parms, indices + current_index, vertex_offset, index_count - current_index, &cache, windup, advance, cache_offset);
+        uint32_t batch_index_count = prepare_batch(input_assembly_parms, indices + current_index, vertex_offset, index_count - current_index, &cache, windup, advance, cache_offset, &mtx_index);
 
         switch (topology) {
         case MG_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST:
