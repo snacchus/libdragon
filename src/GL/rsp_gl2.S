@@ -564,212 +564,255 @@ GLCmd_SetPipeline:
 #define vce 2
 
 GLCmd_PreInitMagma:
-  lw $k0, %lo(GL_STATE_FLAGS + 0)                    ## L:1234 |      ^ | u32<$k0> flags = load(GL_STATE_FLAGS, 0);
-  lui $s6, 0x3000                                    ## L:1240 |      2 | u32 env_mask = 0x30000000;
-  and $s5, $k0, $s6                                  ## L:1241 |     *4 | u32 tmp = flags & env_mask;
-  bne $s5, $s6, LABEL_GLCmd_PreInitMagma_0001        ## L:1242 |      5 | if (tmp == env_mask)
-  or $s7, $zero, $zero                               ## L:1238 |     *7 | u32 features = 0;
-  lhu $s3, %lo(GL_TEX_GEN + 128)                     ## L:1245 |      8 | u16 mode_s = load(GL_TEX_GEN, 128);
-  addiu $s4, $zero, 9218                             ## L:1244 |      9 | u16 sphere_map = 0x2402;
-  lhu $s2, %lo(GL_TEX_GEN + 130)                     ## L:1246 |     10 | u16 mode_t = load(GL_TEX_GEN, 130);
-  bne $s3, $s4, LABEL_GLCmd_PreInitMagma_0001        ## L:1247 |     11 | if (mode_s == sphere_map)
-  nop                                                ## L:1247 |    *13 | if (mode_s == sphere_map)
-  bne $s2, $s4, LABEL_GLCmd_PreInitMagma_0001        ## L:1249 |     14 | if (mode_t == sphere_map)
-  nop                                                ## L:1249 |    *16 | if (mode_t == sphere_map)
-  ori $s7, $s7, 1                                    ## L:1251 |     17 | features |= 1;
+  lw $k0, %lo(GL_STATE_FLAGS + 0)                    ## L:1247 |      ^ | u32<$k0> flags = load(GL_STATE_FLAGS, 0);
+  or $s7, $zero, $zero                               ## L:1251 |      2 | u32 features = 0;
+  lui $s6, 0x3000                                    ## L:1253 |      3 | u32 env_mask = 0x30000000;
+  and $s5, $k0, $s6                                  ## L:1254 |      4 | u32 tmp = flags & env_mask;
+  bne $s5, $s6, LABEL_GLCmd_PreInitMagma_0001        ## L:1255 |      5 | if (tmp == env_mask)
+  nop                                                ## L:1255 |     *7 | if (tmp == env_mask)
+  lhu $s3, %lo(GL_TEX_GEN + 128)                     ## L:1258 |      8 | u16 mode_s = load(GL_TEX_GEN, 128);
+  lhu $s2, %lo(GL_TEX_GEN + 130)                     ## L:1259 |      9 | u16 mode_t = load(GL_TEX_GEN, 130);
+  addiu $s4, $zero, 9218                             ## L:1257 |     10 | u16 sphere_map = 0x2402;
+  bne $s3, $s4, LABEL_GLCmd_PreInitMagma_0001        ## L:1260 |     11 | if (mode_s == sphere_map)
+  nop                                                ## L:1260 |    *13 | if (mode_s == sphere_map)
+  bne $s2, $s4, LABEL_GLCmd_PreInitMagma_0001        ## L:1262 |     14 | if (mode_t == sphere_map)
+  nop                                                ## L:1262 |    *16 | if (mode_t == sphere_map)
+  ori $s7, $s7, 1                                    ## L:1264 |     17 | features |= 1;
   LABEL_GLCmd_PreInitMagma_0001:
-  andi $s4, $k0, 4096                                ## L:1256 |     18 | u32 normalize_enabled = flags & 0x1000;
-  beq $s4, $zero, LABEL_GLCmd_PreInitMagma_0004      ## L:1257 |     19 | if (normalize_enabled != 0)
-  nop                                                ## L:1257 |    *21 | if (normalize_enabled != 0)
-  ori $s7, $s7, 2                                    ## L:1259 |     22 | features |= 2;
+  andi $s4, $k0, 4096                                ## L:1269 |     18 | u32 normalize_enabled = flags & 0x1000;
+  beq $s4, $zero, LABEL_GLCmd_PreInitMagma_0004      ## L:1270 |     19 | if (normalize_enabled != 0)
+  nop                                                ## L:1270 |    *21 | if (normalize_enabled != 0)
+  ori $s7, $s7, 2                                    ## L:1272 |     22 | features |= 2;
   LABEL_GLCmd_PreInitMagma_0004:
-  sll $s7, $s7, 3                                    ## L:1262 |     23 | features = features << 3;
-  addiu $at, $s7, GL_PIPELINES                       ## L:1264 |     24 | vec16 pipeline = load(features, GL_PIPELINES).xyzw;
-  ldv $v28, 0, 0, $at                                ## L:1264 |     25 | vec16 pipeline = load(features, GL_PIPELINES).xyzw;
-  lhu $s6, %lo(GL_MATRIX_PROJECTION + 54)            ## L:1278 |     26 | u16 m23f = load(GL_MATRIX_PROJECTION, 0x36);
-  ori $at, $zero, %lo(MG_SHADER_TEXT)                ## L:1265 |     27 | store(pipeline.xyzw, MG_SHADER_TEXT);
-  lh $s7, %lo(GL_MATRIX_PROJECTION + 22)             ## L:1277 |     28 | s16 m23i = load(GL_MATRIX_PROJECTION, 0x16);
-  sdv $v28, 0, 0, $at                                ## L:1265 |     29 | store(pipeline.xyzw, MG_SHADER_TEXT);
-  ori $at, $zero, %lo(GL_VIEWPORT_SCALE)             ## L:1270 |     30 | vec16 viewport = load(GL_VIEWPORT_SCALE, 0);
-  lqv $v28, 0, 0, $at                                ## L:1270 |     31 | vec16 viewport = load(GL_VIEWPORT_SCALE, 0);
-  or $s5, $s7, $s6                                   ## L:1279 |     32 | u16 m23 = m23i | m23f;
-  ori $at, $zero, %lo(MG_VIEWPORT)                   ## L:1271 |     33 | store(viewport, MG_VIEWPORT, 0);
-  bne $s5, $zero, LABEL_GLCmd_PreInitMagma_0005      ## L:1280 |     34 | if (m23 == 0)
-  sqv $v28, 0, 0, $at                                ## L:1271 |    *36 | store(viewport, MG_VIEWPORT, 0);
-  ori $s4, $zero, 0xFFFF                             ## L:1284 |     37 | u16 norm_factor = 0xFFFF;
-  beq $zero, $zero, LABEL_GLCmd_PreInitMagma_0006    ## L:1285 |     38 | store(norm_factor, MG_VIEWPORT, 0x6);
-  sh $s4, %lo(6 + MG_VIEWPORT)($zero)                ## L:1285 |    *40 | store(norm_factor, MG_VIEWPORT, 0x6);
+  sll $s7, $s7, 3                                    ## L:1275 |     23 | features = features << 3;
+  addiu $at, $s7, GL_PIPELINES                       ## L:1277 |     24 | vec16 pipeline = load(features, GL_PIPELINES).xyzw;
+  ldv $v28, 0, 0, $at                                ## L:1277 |     25 | vec16 pipeline = load(features, GL_PIPELINES).xyzw;
+  lhu $s6, %lo(GL_MATRIX_PROJECTION + 54)            ## L:1291 |     26 | u16 m23f = load(GL_MATRIX_PROJECTION, 0x36);
+  ori $at, $zero, %lo(MG_SHADER_TEXT)                ## L:1278 |     27 | store(pipeline.xyzw, MG_SHADER_TEXT);
+  lh $s7, %lo(GL_MATRIX_PROJECTION + 22)             ## L:1290 |     28 | s16 m23i = load(GL_MATRIX_PROJECTION, 0x16);
+  sdv $v28, 0, 0, $at                                ## L:1278 |     29 | store(pipeline.xyzw, MG_SHADER_TEXT);
+  ori $at, $zero, %lo(GL_VIEWPORT_SCALE)             ## L:1283 |     30 | vec16 viewport = load(GL_VIEWPORT_SCALE, 0);
+  lqv $v28, 0, 0, $at                                ## L:1283 |     31 | vec16 viewport = load(GL_VIEWPORT_SCALE, 0);
+  or $s5, $s7, $s6                                   ## L:1292 |     32 | u16 m23 = m23i | m23f;
+  ori $at, $zero, %lo(MG_VIEWPORT)                   ## L:1284 |     33 | store(viewport, MG_VIEWPORT, 0);
+  bne $s5, $zero, LABEL_GLCmd_PreInitMagma_0005      ## L:1293 |     34 | if (m23 == 0)
+  sqv $v28, 0, 0, $at                                ## L:1284 |    *36 | store(viewport, MG_VIEWPORT, 0);
+  ori $s4, $zero, 0xFFFF                             ## L:1297 |     37 | u16 norm_factor = 0xFFFF;
+  beq $zero, $zero, LABEL_GLCmd_PreInitMagma_0006    ## L:1298 |     38 | store(norm_factor, MG_VIEWPORT, 0x6);
+  sh $s4, %lo(6 + MG_VIEWPORT)($zero)                ## L:1298 |    *40 | store(norm_factor, MG_VIEWPORT, 0x6);
   LABEL_GLCmd_PreInitMagma_0005:
-  ori $at, $zero, %lo(GL_MATRIX_PROJECTION)          ## L:1307 |     41 | m:sint = load(GL_MATRIX_PROJECTION, 0x10);
-  lqv $v28, 0, 48, $at                               ## L:1308 |     42 | m:ufract = load(GL_MATRIX_PROJECTION, 0x30);
-  lqv $v27, 0, 16, $at                               ## L:1307 |     43 | m:sint = load(GL_MATRIX_PROJECTION, 0x10);
-  ori $at, $zero, %lo(MG_VIEWPORT)                   ## L:1320 |   **46 | store(a:sfract.x, MG_VIEWPORT, 0x6);
-  vmudl $v29, $v28, $v28.e2                          ## L:1311 |      ^ | vec32 a = m * m.z;
-  vmadm $v29, $v27, $v28.e2                          ## L:1311 |     47 | vec32 a = m * m.z;
-  vmadn $v26, $v28, $v27.e2                          ## L:1311 |     48 | vec32 a = m * m.z;
-  vmadh $v25, $v27, $v27.e2                          ## L:1311 |     49 | vec32 a = m * m.z;
-  vsubc $v24, $v26, $v00.e7                          ## L:1313 |   **52 | vec32 b = a - 1;
-  vsub $v23, $v25, $v30.e7                           ## L:1313 |     53 | vec32 b = a - 1;
-  vrcph $v25.e0, $v25.e6                             ## L:1315 |     54 | a.x = invert_half(a).Z;
-  vrcpl $v26.e0, $v26.e6                             ## L:1315 |     55 | a.x = invert_half(a).Z;
-  vrcph $v25.e0, $v00.e6                             ## L:1315 |     56 | a.x = invert_half(a).Z;
-  vmudl $v29, $v26, $v24.e2                          ## L:1317 |   **59 | a *= b.z;
-  vmadm $v29, $v25, $v24.e2                          ## L:1317 |     60 | a *= b.z;
-  vmadn $v26, $v26, $v23.e2                          ## L:1317 |     61 | a *= b.z;
-  vmadh $v25, $v25, $v23.e2                          ## L:1317 |     62 | a *= b.z;
-  vmudn $v26, $v26, $v30.e6                          ## L:1318 |   **65 | a *= 2;
-  vmadh $v25, $v25, $v30.e6                          ## L:1318 |  ***69 | a *= 2;
-  ssv $v26, 0, 6, $at                                ## L:1320 |      ^ | store(a:sfract.x, MG_VIEWPORT, 0x6);
+  ori $at, $zero, %lo(GL_MATRIX_PROJECTION)          ## L:1320 |     41 | m:sint = load(GL_MATRIX_PROJECTION, 0x10);
+  lqv $v28, 0, 48, $at                               ## L:1321 |     42 | m:ufract = load(GL_MATRIX_PROJECTION, 0x30);
+  lqv $v27, 0, 16, $at                               ## L:1320 |     43 | m:sint = load(GL_MATRIX_PROJECTION, 0x10);
+  ori $at, $zero, %lo(MG_VIEWPORT)                   ## L:1333 |   **46 | store(a:sfract.x, MG_VIEWPORT, 0x6);
+  vmudl $v29, $v28, $v28.e2                          ## L:1324 |      ^ | vec32 a = m * m.z;
+  vmadm $v29, $v27, $v28.e2                          ## L:1324 |     47 | vec32 a = m * m.z;
+  vmadn $v26, $v28, $v27.e2                          ## L:1324 |     48 | vec32 a = m * m.z;
+  vmadh $v25, $v27, $v27.e2                          ## L:1324 |     49 | vec32 a = m * m.z;
+  vsubc $v24, $v26, $v00.e7                          ## L:1326 |   **52 | vec32 b = a - 1;
+  vsub $v23, $v25, $v30.e7                           ## L:1326 |     53 | vec32 b = a - 1;
+  vrcph $v25.e0, $v25.e6                             ## L:1328 |     54 | a.x = invert_half(a).Z;
+  vrcpl $v26.e0, $v26.e6                             ## L:1328 |     55 | a.x = invert_half(a).Z;
+  vrcph $v25.e0, $v00.e6                             ## L:1328 |     56 | a.x = invert_half(a).Z;
+  vmudl $v29, $v26, $v24.e2                          ## L:1330 |   **59 | a *= b.z;
+  vmadm $v29, $v25, $v24.e2                          ## L:1330 |     60 | a *= b.z;
+  vmadn $v26, $v26, $v23.e2                          ## L:1330 |     61 | a *= b.z;
+  vmadh $v25, $v25, $v23.e2                          ## L:1330 |     62 | a *= b.z;
+  vmudn $v26, $v26, $v30.e6                          ## L:1331 |   **65 | a *= 2;
+  vmadh $v25, $v25, $v30.e6                          ## L:1331 |  ***69 | a *= 2;
+  ssv $v26, 0, 6, $at                                ## L:1333 |      ^ | store(a:sfract.x, MG_VIEWPORT, 0x6);
   LABEL_GLCmd_PreInitMagma_0006:
-  ori $at, $zero, %lo(GL_MATRIX_TEXTURE)             ## L:1341 |     70 | tm0:sint   = load(GL_MATRIX_TEXTURE, 0x00).xyzw;
-  ldv $v24, 0, 56, $at                               ## L:1346 |     71 | tm3:ufract = load(GL_MATRIX_TEXTURE, 0x38).xyzw;
-  ldv $v27, 0, 0, $at                                ## L:1341 |     72 | tm0:sint   = load(GL_MATRIX_TEXTURE, 0x00).xyzw;
-  lhu $s7, %lo(GL_TRI_CMD + 0)                       ## L:1326 |     73 | u16 tri_cmd = load(GL_TRI_CMD, 0);
-  ldv $v26, 0, 40, $at                               ## L:1344 |     74 | tm1:ufract = load(GL_MATRIX_TEXTURE, 0x28).xyzw;
-  ldv $v28, 0, 32, $at                               ## L:1342 |     75 | tm0:ufract = load(GL_MATRIX_TEXTURE, 0x20).xyzw;
-  ldv $v25, 0, 8, $at                                ## L:1343 |     76 | tm1:sint   = load(GL_MATRIX_TEXTURE, 0x08).xyzw;
-  ldv $v23, 0, 24, $at                               ## L:1345 |     77 | tm3:sint   = load(GL_MATRIX_TEXTURE, 0x18).xyzw;
-  ori $at, $zero, %lo(GL_STATE_TEX_SIZE)             ## L:1348 |     78 | vec16 tex_size = load(GL_STATE_TEX_SIZE, 0).xy;
-  llv $v22, 0, 0, $at                                ## L:1348 |     79 | vec16 tex_size = load(GL_STATE_TEX_SIZE, 0).xy;
-  llv $v21, 0, 4, $at                                ## L:1349 |     80 | vec16 tex_offset = load(GL_STATE_TEX_SIZE, 4).xy;
-  ori $at, $zero, %lo(TEXTURE_MATRIX)                ## L:1351 |     81 | store(tm0:sint.xyzw,    TEXTURE_MATRIX, 0x00);
-  sdv $v28, 0, 24, $at                               ## L:1352 |    *83 | store(tm0:ufract.xyzw,  TEXTURE_MATRIX, 0x18);
-  sdv $v25, 0, 8, $at                                ## L:1353 |     84 | store(tm1:sint.xyzw,    TEXTURE_MATRIX, 0x08);
-  sdv $v27, 0, 0, $at                                ## L:1351 |     85 | store(tm0:sint.xyzw,    TEXTURE_MATRIX, 0x00);
-  sdv $v23, 0, 16, $at                               ## L:1355 |     86 | store(tm3:sint.xyzw,    TEXTURE_MATRIX, 0x10);
-  sdv $v26, 0, 32, $at                               ## L:1354 |     87 | store(tm1:ufract.xyzw,  TEXTURE_MATRIX, 0x20);
-  sdv $v24, 0, 40, $at                               ## L:1356 |     88 | store(tm3:ufract.xyzw,  TEXTURE_MATRIX, 0x28);
-  ori $at, $zero, %lo(GL_STATE_TEX_SIZE)             ## L:1358 |     89 | vec16 tex_size = load(GL_STATE_TEX_SIZE, 0).xy;
-  llv $v20, 0, 0, $at                                ## L:1358 |     90 | vec16 tex_size = load(GL_STATE_TEX_SIZE, 0).xy;
-  sh $s7, %lo(0 + MG_TRI_CMD)($zero)                 ## L:1327 |     91 | store(tri_cmd, MG_TRI_CMD, 0);
-  lbu $s7, %lo(GL_TRI_CULL + 0)                      ## L:1332 |     92 | u8 cull = load(GL_TRI_CULL, 0);
-  llv $v19, 0, 4, $at                                ## L:1359 |    *94 | vec16 tex_offset = load(GL_STATE_TEX_SIZE, 4).xy;
-  vmudn $v20, $v20, $v30.e1                          ## L:1361 |      ^ | tex_size = tex_size << 6;
-  sb $s7, %lo(0 + MG_CULL_MODE)($zero)               ## L:1333 |     95 | store(cull, MG_CULL_MODE, 0);
-  ori $at, $zero, %lo(TEXTURE_SIZE)                  ## L:1363 |     96 | store(tex_size.xy, TEXTURE_SIZE);
-  or $s7, $zero, $zero                               ## L:1369 |     97 | u32 color_constant = 0;
-  slv $v20, 0, 0, $at                                ## L:1363 |     98 | store(tex_size.xy, TEXTURE_SIZE);
-  ori $at, $zero, %lo(TEXTURE_OFFSET)                ## L:1364 |     99 | store(tex_offset.xy, TEXTURE_OFFSET);
-  bne $a1, $zero, LABEL_GLCmd_PreInitMagma_0007      ## L:1370 |    100 | if (client_flags == 0) {
-  slv $v19, 0, 0, $at                                ## L:1364 |   *102 | store(tex_offset.xy, TEXTURE_OFFSET);
-  addiu $s7, $zero, 1                                ## L:1371 |    103 | color_constant = 1;
+  lhu $s7, %lo(GL_TRI_CMD + 0)                       ## L:1339 |     70 | u16 tri_cmd = load(GL_TRI_CMD, 0);
+  sh $s7, %lo(0 + MG_TRI_CMD)($zero)                 ## L:1340 |   **73 | store(tri_cmd, MG_TRI_CMD, 0);
+  lbu $s7, %lo(GL_TRI_CULL + 0)                      ## L:1345 |     74 | u8 cull = load(GL_TRI_CULL, 0);
+  andi $s5, $k0, 16384                               ## L:1354 |     75 | u32 palette_enabled = flags & 0x4000;
+  beq $s5, $zero, LABEL_GLCmd_PreInitMagma_0007      ## L:1355 |     76 | if (palette_enabled != 0)
+  sb $s7, %lo(0 + MG_CULL_MODE)($zero)               ## L:1346 |    *78 | store(cull, MG_CULL_MODE, 0);
+  lw $s1, %lo(GL_PALETTE_PTR + 0)                    ## L:1358 |     79 | u32<$s1> palette_ptr = load(GL_PALETTE_PTR);
+  lw $s4, %lo(GL_STATE_PALETTE_INDEX + 0)            ## L:1359 |     80 | u32 palette_index = load(GL_STATE_PALETTE_INDEX);
+  addiu $t2, $zero, -32768                           ## L:1361 |     81 | dma_out_async(GL_MATRIX_PALETTE, rdram_ptr, 64);
+  ori $t0, $zero, 63                                 ## L:1361 |     82 | dma_out_async(GL_MATRIX_PALETTE, rdram_ptr, 64);
+  addu $s0, $s1, $s4                                 ## L:1360 |     83 | rdram_ptr = palette_ptr + palette_index;
+  jal DMAExec                                        ## L:1361 |     84 | dma_out_async(GL_MATRIX_PALETTE, rdram_ptr, 64); ## Args: $t0, $t1, $s0, $s4, $t2
+  ori $s4, $zero, %lo(GL_MATRIX_PALETTE)             ## L:1361 |    *86 | dma_out_async(GL_MATRIX_PALETTE, rdram_ptr, 64);
+  lbu $s3, %lo(GL_CUR_MTX_INDEX + 0)                 ## L:1363 |     87 | u8 cur_mtx_index = load(GL_CUR_MTX_INDEX);
+  or $t2, $zero, $zero                               ## L:1367 |     88 | dma_in_async(MG_MATRIX_MV, rdram_ptr, 64);
+  sll $s4, $s3, 6                                    ## L:1364 |    *90 | palette_index = cur_mtx_index << 6;
+  addu $s0, $s1, $s4                                 ## L:1366 |     91 | rdram_ptr = palette_ptr + palette_index;
+  ori $s4, $zero, %lo(MG_MATRIX_MV)                  ## L:1367 |     92 | dma_in_async(MG_MATRIX_MV, rdram_ptr, 64);
+  jal DMAExec                                        ## L:1367 |     93 | dma_in_async(MG_MATRIX_MV, rdram_ptr, 64); ## Args: $t0, $t1, $s0, $s4, $t2
+  ori $t0, $zero, 63                                 ## L:1367 |    *95 | dma_in_async(MG_MATRIX_MV, rdram_ptr, 64);
+  beq $zero, $zero, LABEL_GLCmd_PreInitMagma_0008    ## L:1367 |     96 | dma_in_async(MG_MATRIX_MV, rdram_ptr, 64);
+  nop                                                ## L:1367 |    *98 | dma_in_async(MG_MATRIX_MV, rdram_ptr, 64);
   LABEL_GLCmd_PreInitMagma_0007:
-  or $s5, $zero, $zero                               ## L:1379 |    104 | u8 point_count = 0;
-  andi $s3, $k0, 1024                                ## L:1383 |    105 | u32 enabled = flags & 0x400;
-  or $s6, $zero, $zero                               ## L:1378 |    106 | u8 light_count = 0;
-  beq $s3, $zero, LABEL_GLCmd_PreInitMagma_0008      ## L:1384 |    107 | if (enabled != 0)
-  or $s4, $zero, $zero                               ## L:1381 |   *109 | u16 color_material = 0;
-  ori $at, $zero, %lo(GL_STATE_LIGHT_AMBIENT)        ## L:1386 |    110 | light_ambient.xyzw = load(GL_STATE_LIGHT_AMBIENT, 0);
-  lqv $v28, 0, 0, $at                                ## L:1386 |    111 | light_ambient.xyzw = load(GL_STATE_LIGHT_AMBIENT, 0);
-  ori $at, $zero, %lo(GL_MAT_AMBIENT)                ## L:1387 |    112 | ambient.xyzw = load(GL_MAT_AMBIENT, 0);
-  lqv $v27, 0, 0, $at                                ## L:1387 |    113 | ambient.xyzw = load(GL_MAT_AMBIENT, 0);
-  andi $s2, $k0, 2048                                ## L:1392 |    114 | u32 color_material_enabled = flags & 0x800;
-  ori $at, $zero, %lo(GL_MAT_DIFFUSE)                ## L:1388 |    115 | diffuse.xyzw = load(GL_MAT_DIFFUSE, 0);
-  lqv $v26, 0, 0, $at                                ## L:1388 |    116 | diffuse.xyzw = load(GL_MAT_DIFFUSE, 0);
-  ori $at, $zero, %lo(GL_MAT_EMISSIVE)               ## L:1389 |    117 | emissive.xyzw = load(GL_MAT_EMISSIVE, 0);
-  beq $s2, $zero, LABEL_GLCmd_PreInitMagma_000A      ## L:1393 |    118 | if (color_material_enabled != 0) {
-  lqv $v25, 0, 0, $at                                ## L:1389 |   *120 | emissive.xyzw = load(GL_MAT_EMISSIVE, 0);
-  bne $a1, $zero, LABEL_GLCmd_PreInitMagma_000A      ## L:1395 |    121 | if (client_flags == 0) {
-  lhu $s4, %lo(GL_MAT_COLOR_TARGET + 0)              ## L:1394 |   *123 | color_material = load(GL_MAT_COLOR_TARGET);
-  ori $at, $zero, %lo(GL_CUR_COLOR)                  ## L:1396 |    124 | vec16 color = load(GL_CUR_COLOR).xyzw;
-  ldv $v23, 0, 0, $at                                ## L:1396 |    125 | vec16 color = load(GL_CUR_COLOR).xyzw;
-  andi $s1, $s4, 1                                   ## L:1397 |    126 | u16 tmp = color_material & 0x1;
-  beq $s1, $zero, LABEL_GLCmd_PreInitMagma_000C      ## L:1398 |    127 | if (tmp != 0) {
-  nop                                                ## L:1398 |   *129 | if (tmp != 0) {
-  vor $v26, $v00, $v23                               ## L:1399 |    130 | diffuse = color;
-  LABEL_GLCmd_PreInitMagma_000C:
-  andi $s1, $s4, 2                                   ## L:1401 |      ^ | tmp = color_material & 0x2;
-  beq $s1, $zero, LABEL_GLCmd_PreInitMagma_000D      ## L:1402 |    131 | if (tmp != 0) {
-  nop                                                ## L:1402 |   *133 | if (tmp != 0) {
-  vor $v27, $v00, $v23                               ## L:1403 |    134 | ambient = color;
-  LABEL_GLCmd_PreInitMagma_000D:
-  andi $s1, $s4, 4                                   ## L:1405 |      ^ | tmp = color_material & 0x4;
-  beq $s1, $zero, LABEL_GLCmd_PreInitMagma_000E      ## L:1406 |    135 | if (tmp != 0) {
-  nop                                                ## L:1406 |   *137 | if (tmp != 0) {
-  vor $v25, $v00, $v23                               ## L:1407 |    138 | emissive = color;
-  LABEL_GLCmd_PreInitMagma_000E:
-  or $s4, $zero, $zero                               ## L:1410 |      ^ | color_material = 0;
-  LABEL_GLCmd_PreInitMagma_000A:
-  lui $s1, 0x10                                      ## L:1414 |    139 | u32 light_flag = 0x100000;
-  ori $sp, $zero, %lo(LIGHTING_LIGHTS)               ## L:1417 |    140 | u16 out_ptr = LIGHTING_LIGHTS;
-  ori $s0, $zero, %lo(GL_LIGHTS)                     ## L:1415 |    141 | u16 light_ptr = GL_LIGHTS;
-  ori $fp, $zero, %lo(GL_TEX_GEN)                    ## L:1416 |    142 | u16 light_end = GL_TEX_GEN;
-  LABEL_GLCmd_PreInitMagma_000F:
-  sltu $at, $s0, $fp                                 ## L:1418 |    143 | while (light_ptr < light_end)
-  beq $at, $zero, LABEL_GLCmd_PreInitMagma_0010      ## L:1418 |    144 | while (light_ptr < light_end)
-  nop                                                ## L:1418 |   *146 | while (light_ptr < light_end)
-  and $k1, $k0, $s1                                  ## L:1420 |    147 | u32 light_enabled = flags & light_flag;
-  beq $k1, $zero, LABEL_GLCmd_PreInitMagma_0011      ## L:1421 |    148 | if (light_enabled != 0) {
-  nop                                                ## L:1421 |   *150 | if (light_enabled != 0) {
-  lqv $v22, 0, 16, $s0                               ## L:1423 |    151 | vec16 light_props1 = load(light_ptr, 0x10);
-  lh $t9, 6($s0)                                     ## L:1430 |    152 | s16 w = load(light_ptr, 6);
-  lqv $v23, 0, 0, $s0                                ## L:1422 |    153 | vec16 light_props0 = load(light_ptr, 0x00);
-  sdv $v22, 0, 16, $sp                               ## L:1427 |  **156 | store(light_props1.xyzw, out_ptr, 0x10);
-  sdv $v23, 8, 8, $sp                                ## L:1426 |    157 | store(light_props0.XYZW, out_ptr, 0x08);
-  sdv $v23, 0, 0, $sp                                ## L:1425 |    158 | store(light_props0.xyzw, out_ptr, 0x00);
-  beq $t9, $zero, LABEL_GLCmd_PreInitMagma_0012      ## L:1431 |    159 | if (w != 0) {
-  sdv $v22, 8, 24, $sp                               ## L:1428 |   *161 | store(light_props1.XYZW, out_ptr, 0x18);
-  addiu $s5, $s5, 1                                  ## L:1432 |    162 | point_count += 1;
-  LABEL_GLCmd_PreInitMagma_0012:
-  addiu $sp, $sp, 32                                 ## L:1436 |    163 | out_ptr += 32;
-  addiu $s6, $s6, 1                                  ## L:1435 |    164 | light_count += 1;
-  LABEL_GLCmd_PreInitMagma_0011:
-  addiu $s0, $s0, 32                                 ## L:1438 |    165 | light_ptr += 32;
-  j LABEL_GLCmd_PreInitMagma_000F                    ## L:1439 |    166 | light_flag = light_flag << 1;
-  sll $s1, $s1, 1                                    ## L:1439 |   *168 | light_flag = light_flag << 1;
-  LABEL_GLCmd_PreInitMagma_0010:
-  beq $zero, $zero, LABEL_GLCmd_PreInitMagma_0009    ## L:1439 |    169 | light_flag = light_flag << 1;
-  nop                                                ## L:1439 |   *171 | light_flag = light_flag << 1;
+  ori $s7, $zero, %lo(GL_MATRIX_MODELVIEW)           ## L:1371 |     99 | copy_src = GL_MATRIX_MODELVIEW;
+  lqv $v28, 0, 0, $s7                                ## L:1234 |    100 | vec16 m0 = load(src, 0x00);
+  lqv $v27, 0, 16, $s7                               ## L:1235 |    101 | vec16 m1 = load(src, 0x10);
+  ori $s6, $zero, %lo(MG_MATRIX_MV)                  ## L:1372 |    102 | copy_dst = MG_MATRIX_MV;
+  lqv $v25, 0, 48, $s7                               ## L:1237 |    103 | vec16 m3 = load(src, 0x30);
+  sqv $v28, 0, 0, $s6                                ## L:1239 |    104 | store(m0, dst, 0x00);
+  lqv $v26, 0, 32, $s7                               ## L:1236 |    105 | vec16 m2 = load(src, 0x20);
+  sqv $v27, 0, 16, $s6                               ## L:1240 |    106 | store(m1, dst, 0x10);
+  sqv $v25, 0, 48, $s6                               ## L:1242 |   *108 | store(m3, dst, 0x30);
+  sqv $v26, 0, 32, $s6                               ## L:1241 |    109 | store(m2, dst, 0x20);
   LABEL_GLCmd_PreInitMagma_0008:
-  addiu $at, $zero, 32767                            ## L:1443 |    172 | light_ambient.x = 0x7FFF;
-  vor $v25, $v00, $v00                               ## L:1442 |      ^ | emissive = VZERO;
-  mtc2 $at, $v28.e0                                  ## L:1443 |    173 | light_ambient.x = 0x7FFF;
-  beq $a1, $zero, LABEL_GLCmd_PreInitMagma_0013      ## L:1446 |    174 | if (client_flags != 0) {
-  vor $v28, $v00, $v28.e0                            ## L:1444 | ***178 | light_ambient = light_ambient.x;
-  beq $zero, $zero, LABEL_GLCmd_PreInitMagma_0009    ## L:1447 |    179 | color_material = 0x1 | 0x2;
-  addiu $s4, $zero, 3                                ## L:1447 |   *181 | color_material = 0x1 | 0x2;
-  LABEL_GLCmd_PreInitMagma_0013:
-  ori $at, $zero, %lo(GL_CUR_COLOR)                  ## L:1449 |    182 | ambient = load(GL_CUR_COLOR).xyzw;
-  ldv $v27, 0, 0, $at                                ## L:1449 |    183 | ambient = load(GL_CUR_COLOR).xyzw;
-  vor $v26, $v00, $v27                               ## L:1450 | ***187 | diffuse = ambient;
+  ori $s7, $zero, %lo(GL_MATRIX_PROJECTION)          ## L:1376 |    110 | copy_src = GL_MATRIX_PROJECTION;
+  lqv $v27, 0, 16, $s7                               ## L:1235 |    111 | vec16 m1 = load(src, 0x10);
+  lqv $v26, 0, 32, $s7                               ## L:1236 |    112 | vec16 m2 = load(src, 0x20);
+  lqv $v28, 0, 0, $s7                                ## L:1234 |    113 | vec16 m0 = load(src, 0x00);
+  ori $s6, $zero, %lo(MG_MATRIX_P)                   ## L:1377 |    114 | copy_dst = MG_MATRIX_P;
+  lqv $v25, 0, 48, $s7                               ## L:1237 |    115 | vec16 m3 = load(src, 0x30);
+  sqv $v27, 0, 16, $s6                               ## L:1240 |    116 | store(m1, dst, 0x10);
+  ori $at, $zero, %lo(GL_MATRIX_TEXTURE)             ## L:1386 |    117 | tm0:sint   = load(GL_MATRIX_TEXTURE, 0x00).xyzw;
+  sqv $v28, 0, 0, $s6                                ## L:1239 |    118 | store(m0, dst, 0x00);
+  sqv $v26, 0, 32, $s6                               ## L:1241 |    119 | store(m2, dst, 0x20);
+  sqv $v25, 0, 48, $s6                               ## L:1242 |    120 | store(m3, dst, 0x30);
+  ldv $v28, 0, 32, $at                               ## L:1387 |    121 | tm0:ufract = load(GL_MATRIX_TEXTURE, 0x20).xyzw;
+  ldv $v26, 0, 40, $at                               ## L:1389 |    122 | tm1:ufract = load(GL_MATRIX_TEXTURE, 0x28).xyzw;
+  ldv $v27, 0, 0, $at                                ## L:1386 |    123 | tm0:sint   = load(GL_MATRIX_TEXTURE, 0x00).xyzw;
+  ldv $v23, 0, 24, $at                               ## L:1390 |    124 | tm3:sint   = load(GL_MATRIX_TEXTURE, 0x18).xyzw;
+  ldv $v24, 0, 56, $at                               ## L:1391 |    125 | tm3:ufract = load(GL_MATRIX_TEXTURE, 0x38).xyzw;
+  ldv $v25, 0, 8, $at                                ## L:1388 |    126 | tm1:sint   = load(GL_MATRIX_TEXTURE, 0x08).xyzw;
+  ori $at, $zero, %lo(GL_STATE_TEX_SIZE)             ## L:1393 |    127 | vec16 tex_size = load(GL_STATE_TEX_SIZE, 0).xy;
+  llv $v21, 0, 4, $at                                ## L:1394 |    128 | vec16 tex_offset = load(GL_STATE_TEX_SIZE, 4).xy;
+  llv $v22, 0, 0, $at                                ## L:1393 |    129 | vec16 tex_size = load(GL_STATE_TEX_SIZE, 0).xy;
+  ori $at, $zero, %lo(TEXTURE_MATRIX)                ## L:1396 |    130 | store(tm0:sint.xyzw,    TEXTURE_MATRIX, 0x00);
+  sdv $v28, 0, 24, $at                               ## L:1397 |   *132 | store(tm0:ufract.xyzw,  TEXTURE_MATRIX, 0x18);
+  sdv $v23, 0, 16, $at                               ## L:1400 |    133 | store(tm3:sint.xyzw,    TEXTURE_MATRIX, 0x10);
+  sdv $v26, 0, 32, $at                               ## L:1399 |    134 | store(tm1:ufract.xyzw,  TEXTURE_MATRIX, 0x20);
+  sdv $v25, 0, 8, $at                                ## L:1398 |    135 | store(tm1:sint.xyzw,    TEXTURE_MATRIX, 0x08);
+  sdv $v27, 0, 0, $at                                ## L:1396 |    136 | store(tm0:sint.xyzw,    TEXTURE_MATRIX, 0x00);
+  sdv $v24, 0, 40, $at                               ## L:1401 |    137 | store(tm3:ufract.xyzw,  TEXTURE_MATRIX, 0x28);
+  ori $at, $zero, %lo(GL_STATE_TEX_SIZE)             ## L:1403 |    138 | vec16 tex_size = load(GL_STATE_TEX_SIZE, 0).xy;
+  llv $v20, 0, 0, $at                                ## L:1403 |    139 | vec16 tex_size = load(GL_STATE_TEX_SIZE, 0).xy;
+  or $s7, $zero, $zero                               ## L:1414 |    140 | u32 color_constant = 0;
+  llv $v19, 0, 4, $at                                ## L:1404 |    141 | vec16 tex_offset = load(GL_STATE_TEX_SIZE, 4).xy;
+  ori $at, $zero, %lo(TEXTURE_SIZE)                  ## L:1408 |   *143 | store(tex_size.xy, TEXTURE_SIZE);
+  vmudn $v20, $v20, $v30.e1                          ## L:1406 |      ^ | tex_size = tex_size << 6;
+  slv $v20, 0, 0, $at                                ## L:1408 | ***147 | store(tex_size.xy, TEXTURE_SIZE);
+  ori $at, $zero, %lo(TEXTURE_OFFSET)                ## L:1409 |    148 | store(tex_offset.xy, TEXTURE_OFFSET);
+  bne $a1, $zero, LABEL_GLCmd_PreInitMagma_0009      ## L:1415 |    149 | if (client_flags == 0) {
+  slv $v19, 0, 0, $at                                ## L:1409 |   *151 | store(tex_offset.xy, TEXTURE_OFFSET);
+  addiu $s7, $zero, 1                                ## L:1416 |    152 | color_constant = 1;
   LABEL_GLCmd_PreInitMagma_0009:
-  ori $at, $zero, %lo(LIGHTING_AMBIENT)              ## L:1454 |      ^ | @Barrier("store_lighting") store(light_ambient.xyzw, LIGHTING_AMBIENT, 0); ## Barrier: 0x1
-  sdv $v28, 0, 0, $at                                ## L:1454 |    188 | @Barrier("store_lighting") store(light_ambient.xyzw, LIGHTING_AMBIENT, 0); ## Barrier: 0x1
-  sb $s5, %lo(0 + LIGHTING_HAS_POINTS)($zero)        ## L:1455 |    189 | @Barrier("store_lighting") store(point_count, LIGHTING_HAS_POINTS, 0); ## Barrier: 0x1
-  sb $s6, %lo(0 + LIGHTING_COUNT)($zero)             ## L:1456 |    190 | @Barrier("store_lighting") store(light_count, LIGHTING_COUNT, 0); ## Barrier: 0x1
-  ori $at, $zero, %lo(MATERIAL_DIFFUSE)              ## L:1457 |    191 | @Barrier("store_lighting") store(diffuse.xyzw, MATERIAL_DIFFUSE, 0); ## Barrier: 0x1
-  sdv $v26, 0, 0, $at                                ## L:1457 |    192 | @Barrier("store_lighting") store(diffuse.xyzw, MATERIAL_DIFFUSE, 0); ## Barrier: 0x1
-  ori $at, $zero, %lo(MATERIAL_AMBIENT)              ## L:1458 |    193 | @Barrier("store_lighting") store(ambient.xyzw, MATERIAL_AMBIENT, 0); ## Barrier: 0x1
-  sdv $v27, 0, 0, $at                                ## L:1458 |    194 | @Barrier("store_lighting") store(ambient.xyzw, MATERIAL_AMBIENT, 0); ## Barrier: 0x1
-  sh $s4, %lo(0 + MATERIAL_FLAGS)($zero)             ## L:1459 |    195 | @Barrier("store_lighting") store(color_material, MATERIAL_FLAGS, 0); ## Barrier: 0x1
-  ori $at, $zero, %lo(MATERIAL_EMISSIVE)             ## L:1460 |    196 | @Barrier("store_lighting") store(emissive.xyzw, MATERIAL_EMISSIVE, 0); ## Barrier: 0x1
-  sdv $v25, 0, 0, $at                                ## L:1460 |    197 | @Barrier("store_lighting") store(emissive.xyzw, MATERIAL_EMISSIVE, 0); ## Barrier: 0x1
-  ori $at, $zero, %lo(GL_STATE_FOG_PARAMS)           ## L:1465 |    198 | vec32 fog_parms = load(GL_STATE_FOG_PARAMS, 0).xy;
-  llv $v28, 0, 4, $at                                ## L:1465 |    199 | vec32 fog_parms = load(GL_STATE_FOG_PARAMS, 0).xy;
-  llv $v27, 0, 0, $at                                ## L:1465 |    200 | vec32 fog_parms = load(GL_STATE_FOG_PARAMS, 0).xy;
-  andi $s7, $k0, 8                                   ## L:1473 |  **203 | u32 enabled = flags & 0x8;
-  vsubc $v26, $v28, $v28.e1                          ## L:1466 |      ^ | vec32 diff = fog_parms - fog_parms.y;
-  vsub $v25, $v27, $v27.e1                           ## L:1466 |    204 | vec32 diff = fog_parms - fog_parms.y;
-  vrcph $v23.e0, $v25.e0                             ## L:1468 | ***208 | factor.x = invert_half(diff).x;
-  vrcpl $v24.e0, $v26.e0                             ## L:1468 |    209 | factor.x = invert_half(diff).x;
-  vrcph $v23.e0, $v00.e0                             ## L:1468 |    210 | factor.x = invert_half(diff).x;
-  vmudl $v22, $v24, $v31.e4                          ## L:1469 |  **213 | vec16 factor_f = factor << 11;
-  vmadn $v22, $v23, $v31.e4                          ## L:1469 |    214 | vec16 factor_f = factor << 11;
-  vsubc $v21, $v00, $v28.e1                          ## L:1470 |    215 | vec32 offset = VZERO - fog_parms.y;
-  vsub $v20, $v00, $v27.e1                           ## L:1470 |    216 | vec32 offset = VZERO - fog_parms.y;
-  vmudl $v29, $v21, $v30.e2                          ## L:1471 |  **219 | offset = offset << 5;
-  addiu $s6, $zero, 119                              ## L:1474 |      ^ | u8 mask = 0x77;
-  vmadn $v20, $v20, $v30.e2                          ## L:1471 |    220 | offset = offset << 5;
-  bne $s7, $zero, LABEL_GLCmd_PreInitMagma_0015      ## L:1475 |      ^ | if (enabled == 0) {
-  vmudn $v21, $v21, $v30.e2                          ## L:1471 |   *222 | offset = offset << 5;
-  addiu $s6, $zero, 255                              ## L:1476 |    223 | mask = 0xFF;
+  or $s6, $zero, $zero                               ## L:1423 |    153 | u8 light_count = 0;
+  or $s5, $zero, $zero                               ## L:1424 |    154 | u8 point_count = 0;
+  andi $s3, $k0, 1024                                ## L:1428 |    155 | u32 enabled = flags & 0x400;
+  beq $s3, $zero, LABEL_GLCmd_PreInitMagma_000A      ## L:1429 |    156 | if (enabled != 0)
+  or $s4, $zero, $zero                               ## L:1426 |   *158 | u16 color_material = 0;
+  ori $at, $zero, %lo(GL_STATE_LIGHT_AMBIENT)        ## L:1431 |    159 | light_ambient.xyzw = load(GL_STATE_LIGHT_AMBIENT, 0);
+  lqv $v28, 0, 0, $at                                ## L:1431 |    160 | light_ambient.xyzw = load(GL_STATE_LIGHT_AMBIENT, 0);
+  ori $at, $zero, %lo(GL_MAT_AMBIENT)                ## L:1432 |    161 | ambient.xyzw = load(GL_MAT_AMBIENT, 0);
+  lqv $v27, 0, 0, $at                                ## L:1432 |    162 | ambient.xyzw = load(GL_MAT_AMBIENT, 0);
+  andi $s2, $k0, 2048                                ## L:1437 |    163 | u32 color_material_enabled = flags & 0x800;
+  ori $at, $zero, %lo(GL_MAT_DIFFUSE)                ## L:1433 |    164 | diffuse.xyzw = load(GL_MAT_DIFFUSE, 0);
+  lqv $v26, 0, 0, $at                                ## L:1433 |    165 | diffuse.xyzw = load(GL_MAT_DIFFUSE, 0);
+  ori $at, $zero, %lo(GL_MAT_EMISSIVE)               ## L:1434 |    166 | emissive.xyzw = load(GL_MAT_EMISSIVE, 0);
+  beq $s2, $zero, LABEL_GLCmd_PreInitMagma_000C      ## L:1438 |    167 | if (color_material_enabled != 0) {
+  lqv $v25, 0, 0, $at                                ## L:1434 |   *169 | emissive.xyzw = load(GL_MAT_EMISSIVE, 0);
+  bne $a1, $zero, LABEL_GLCmd_PreInitMagma_000C      ## L:1440 |    170 | if (client_flags == 0) {
+  lhu $s4, %lo(GL_MAT_COLOR_TARGET + 0)              ## L:1439 |   *172 | color_material = load(GL_MAT_COLOR_TARGET);
+  ori $at, $zero, %lo(GL_CUR_COLOR)                  ## L:1441 |    173 | vec16 color = load(GL_CUR_COLOR).xyzw;
+  ldv $v23, 0, 0, $at                                ## L:1441 |    174 | vec16 color = load(GL_CUR_COLOR).xyzw;
+  andi $s1, $s4, 1                                   ## L:1442 |    175 | u16 tmp = color_material & 0x1;
+  beq $s1, $zero, LABEL_GLCmd_PreInitMagma_000E      ## L:1443 |    176 | if (tmp != 0) {
+  nop                                                ## L:1443 |   *178 | if (tmp != 0) {
+  vor $v26, $v00, $v23                               ## L:1444 |    179 | diffuse = color;
+  LABEL_GLCmd_PreInitMagma_000E:
+  andi $s1, $s4, 2                                   ## L:1446 |      ^ | tmp = color_material & 0x2;
+  beq $s1, $zero, LABEL_GLCmd_PreInitMagma_000F      ## L:1447 |    180 | if (tmp != 0) {
+  nop                                                ## L:1447 |   *182 | if (tmp != 0) {
+  vor $v27, $v00, $v23                               ## L:1448 |    183 | ambient = color;
+  LABEL_GLCmd_PreInitMagma_000F:
+  andi $s1, $s4, 4                                   ## L:1450 |      ^ | tmp = color_material & 0x4;
+  beq $s1, $zero, LABEL_GLCmd_PreInitMagma_0010      ## L:1451 |    184 | if (tmp != 0) {
+  nop                                                ## L:1451 |   *186 | if (tmp != 0) {
+  vor $v25, $v00, $v23                               ## L:1452 |    187 | emissive = color;
+  LABEL_GLCmd_PreInitMagma_0010:
+  or $s4, $zero, $zero                               ## L:1455 |      ^ | color_material = 0;
+  LABEL_GLCmd_PreInitMagma_000C:
+  ori $sp, $zero, %lo(LIGHTING_LIGHTS)               ## L:1462 |    188 | u16 out_ptr = LIGHTING_LIGHTS;
+  lui $s1, 0x10                                      ## L:1459 |    189 | u32 light_flag = 0x100000;
+  ori $s0, $zero, %lo(GL_LIGHTS)                     ## L:1460 |    190 | u16 light_ptr = GL_LIGHTS;
+  ori $fp, $zero, %lo(GL_TEX_GEN)                    ## L:1461 |    191 | u16 light_end = GL_TEX_GEN;
+  LABEL_GLCmd_PreInitMagma_0011:
+  sltu $at, $s0, $fp                                 ## L:1463 |    192 | while (light_ptr < light_end)
+  beq $at, $zero, LABEL_GLCmd_PreInitMagma_0012      ## L:1463 |    193 | while (light_ptr < light_end)
+  nop                                                ## L:1463 |   *195 | while (light_ptr < light_end)
+  and $k1, $k0, $s1                                  ## L:1465 |    196 | u32 light_enabled = flags & light_flag;
+  beq $k1, $zero, LABEL_GLCmd_PreInitMagma_0013      ## L:1466 |    197 | if (light_enabled != 0) {
+  nop                                                ## L:1466 |   *199 | if (light_enabled != 0) {
+  lh $t9, 6($s0)                                     ## L:1475 |    200 | s16 w = load(light_ptr, 6);
+  lqv $v23, 0, 0, $s0                                ## L:1467 |    201 | vec16 light_props0 = load(light_ptr, 0x00);
+  lqv $v22, 0, 16, $s0                               ## L:1468 |    202 | vec16 light_props1 = load(light_ptr, 0x10);
+  sdv $v23, 8, 8, $sp                                ## L:1471 |  **205 | store(light_props0.XYZW, out_ptr, 0x08);
+  sdv $v22, 0, 16, $sp                               ## L:1472 |    206 | store(light_props1.xyzw, out_ptr, 0x10);
+  sdv $v23, 0, 0, $sp                                ## L:1470 |    207 | store(light_props0.xyzw, out_ptr, 0x00);
+  beq $t9, $zero, LABEL_GLCmd_PreInitMagma_0014      ## L:1476 |    208 | if (w != 0) {
+  sdv $v22, 8, 24, $sp                               ## L:1473 |   *210 | store(light_props1.XYZW, out_ptr, 0x18);
+  addiu $s5, $s5, 1                                  ## L:1477 |    211 | point_count += 1;
+  LABEL_GLCmd_PreInitMagma_0014:
+  addiu $s6, $s6, 1                                  ## L:1480 |    212 | light_count += 1;
+  addiu $sp, $sp, 32                                 ## L:1481 |    213 | out_ptr += 32;
+  LABEL_GLCmd_PreInitMagma_0013:
+  sll $s1, $s1, 1                                    ## L:1484 |    214 | light_flag = light_flag << 1;
+  j LABEL_GLCmd_PreInitMagma_0011                    ## L:1484 |    215 | light_flag = light_flag << 1;
+  addiu $s0, $s0, 32                                 ## L:1483 |   *217 | light_ptr += 32;
+  LABEL_GLCmd_PreInitMagma_0012:
+  beq $zero, $zero, LABEL_GLCmd_PreInitMagma_000B    ## L:1484 |    218 | light_flag = light_flag << 1;
+  nop                                                ## L:1484 |   *220 | light_flag = light_flag << 1;
+  LABEL_GLCmd_PreInitMagma_000A:
+  addiu $at, $zero, 32767                            ## L:1488 |    221 | light_ambient.x = 0x7FFF;
+  vor $v25, $v00, $v00                               ## L:1487 |      ^ | emissive = VZERO;
+  mtc2 $at, $v28.e0                                  ## L:1488 |    222 | light_ambient.x = 0x7FFF;
+  beq $a1, $zero, LABEL_GLCmd_PreInitMagma_0015      ## L:1491 |    223 | if (client_flags != 0) {
+  vor $v28, $v00, $v28.e0                            ## L:1489 | ***227 | light_ambient = light_ambient.x;
+  beq $zero, $zero, LABEL_GLCmd_PreInitMagma_000B    ## L:1492 |    228 | color_material = 0x1 | 0x2;
+  addiu $s4, $zero, 3                                ## L:1492 |   *230 | color_material = 0x1 | 0x2;
   LABEL_GLCmd_PreInitMagma_0015:
-  ori $at, $zero, %lo(FOG_PARAMS)                    ## L:1479 |    224 | store(offset:sint.x, FOG_PARAMS, 0x0);
-  ssv $v20, 0, 0, $at                                ## L:1479 |    225 | store(offset:sint.x, FOG_PARAMS, 0x0);
-  ssv $v21, 0, 2, $at                                ## L:1480 |    226 | store(offset:ufract.x, FOG_PARAMS, 0x2);
-  ssv $v22, 0, 4, $at                                ## L:1481 |    227 | store(factor_f.x, FOG_PARAMS, 0x4);
-  j DmaMagmaState                                    ## L:1485 |    228 | DmaMagmaState();
-  sb $s6, %lo(0 + FOG_MASK)($zero)                   ## L:1482 |   *230 | store(mask, FOG_MASK, 0);
+  ori $at, $zero, %lo(GL_CUR_COLOR)                  ## L:1494 |    231 | ambient = load(GL_CUR_COLOR).xyzw;
+  ldv $v27, 0, 0, $at                                ## L:1494 |    232 | ambient = load(GL_CUR_COLOR).xyzw;
+  vor $v26, $v00, $v27                               ## L:1495 | ***236 | diffuse = ambient;
+  LABEL_GLCmd_PreInitMagma_000B:
+  ori $at, $zero, %lo(LIGHTING_AMBIENT)              ## L:1499 |      ^ | @Barrier("store_lighting") store(light_ambient.xyzw, LIGHTING_AMBIENT, 0); ## Barrier: 0x1
+  sdv $v28, 0, 0, $at                                ## L:1499 |    237 | @Barrier("store_lighting") store(light_ambient.xyzw, LIGHTING_AMBIENT, 0); ## Barrier: 0x1
+  sb $s5, %lo(0 + LIGHTING_HAS_POINTS)($zero)        ## L:1500 |    238 | @Barrier("store_lighting") store(point_count, LIGHTING_HAS_POINTS, 0); ## Barrier: 0x1
+  sb $s6, %lo(0 + LIGHTING_COUNT)($zero)             ## L:1501 |    239 | @Barrier("store_lighting") store(light_count, LIGHTING_COUNT, 0); ## Barrier: 0x1
+  ori $at, $zero, %lo(MATERIAL_DIFFUSE)              ## L:1502 |    240 | @Barrier("store_lighting") store(diffuse.xyzw, MATERIAL_DIFFUSE, 0); ## Barrier: 0x1
+  sdv $v26, 0, 0, $at                                ## L:1502 |    241 | @Barrier("store_lighting") store(diffuse.xyzw, MATERIAL_DIFFUSE, 0); ## Barrier: 0x1
+  ori $at, $zero, %lo(MATERIAL_AMBIENT)              ## L:1503 |    242 | @Barrier("store_lighting") store(ambient.xyzw, MATERIAL_AMBIENT, 0); ## Barrier: 0x1
+  sdv $v27, 0, 0, $at                                ## L:1503 |    243 | @Barrier("store_lighting") store(ambient.xyzw, MATERIAL_AMBIENT, 0); ## Barrier: 0x1
+  sh $s4, %lo(0 + MATERIAL_FLAGS)($zero)             ## L:1504 |    244 | @Barrier("store_lighting") store(color_material, MATERIAL_FLAGS, 0); ## Barrier: 0x1
+  ori $at, $zero, %lo(MATERIAL_EMISSIVE)             ## L:1505 |    245 | @Barrier("store_lighting") store(emissive.xyzw, MATERIAL_EMISSIVE, 0); ## Barrier: 0x1
+  sdv $v25, 0, 0, $at                                ## L:1505 |    246 | @Barrier("store_lighting") store(emissive.xyzw, MATERIAL_EMISSIVE, 0); ## Barrier: 0x1
+  ori $at, $zero, %lo(GL_STATE_FOG_PARAMS)           ## L:1510 |    247 | vec32 fog_parms = load(GL_STATE_FOG_PARAMS, 0).xy;
+  llv $v28, 0, 4, $at                                ## L:1510 |    248 | vec32 fog_parms = load(GL_STATE_FOG_PARAMS, 0).xy;
+  llv $v27, 0, 0, $at                                ## L:1510 |    249 | vec32 fog_parms = load(GL_STATE_FOG_PARAMS, 0).xy;
+  andi $s7, $k0, 8                                   ## L:1518 |  **252 | u32 enabled = flags & 0x8;
+  vsubc $v26, $v28, $v28.e1                          ## L:1511 |      ^ | vec32 diff = fog_parms - fog_parms.y;
+  addiu $s6, $zero, 119                              ## L:1519 |    253 | u8 mask = 0x77;
+  vsub $v25, $v27, $v27.e1                           ## L:1511 |      ^ | vec32 diff = fog_parms - fog_parms.y;
+  vrcph $v23.e0, $v25.e0                             ## L:1513 | ***257 | factor.x = invert_half(diff).x;
+  vrcpl $v24.e0, $v26.e0                             ## L:1513 |    258 | factor.x = invert_half(diff).x;
+  vrcph $v23.e0, $v00.e0                             ## L:1513 |    259 | factor.x = invert_half(diff).x;
+  vmudl $v22, $v24, $v31.e4                          ## L:1514 |  **262 | vec16 factor_f = factor << 11;
+  vmadn $v22, $v23, $v31.e4                          ## L:1514 |    263 | vec16 factor_f = factor << 11;
+  vsubc $v21, $v00, $v28.e1                          ## L:1515 |    264 | vec32 offset = VZERO - fog_parms.y;
+  vsub $v20, $v00, $v27.e1                           ## L:1515 |    265 | vec32 offset = VZERO - fog_parms.y;
+  vmudl $v29, $v21, $v30.e2                          ## L:1516 |  **268 | offset = offset << 5;
+  vmadn $v20, $v20, $v30.e2                          ## L:1516 |    269 | offset = offset << 5;
+  bne $s7, $zero, LABEL_GLCmd_PreInitMagma_0017      ## L:1520 |      ^ | if (enabled == 0) {
+  vmudn $v21, $v21, $v30.e2                          ## L:1516 |   *271 | offset = offset << 5;
+  addiu $s6, $zero, 255                              ## L:1521 |    272 | mask = 0xFF;
+  LABEL_GLCmd_PreInitMagma_0017:
+  ori $at, $zero, %lo(FOG_PARAMS)                    ## L:1524 |    273 | store(offset:sint.x, FOG_PARAMS, 0x0);
+  ssv $v22, 0, 4, $at                                ## L:1526 |    274 | store(factor_f.x, FOG_PARAMS, 0x4);
+  ssv $v21, 0, 2, $at                                ## L:1525 |    275 | store(offset:ufract.x, FOG_PARAMS, 0x2);
+  sb $s6, %lo(0 + FOG_MASK)($zero)                   ## L:1527 |    276 | store(mask, FOG_MASK, 0);
+  jal DmaMagmaState                                  ## L:1530 |    277 | DmaMagmaState();
+  ssv $v20, 0, 0, $at                                ## L:1524 |   *279 | store(offset:sint.x, FOG_PARAMS, 0x0);
+  j RSPQ_Loop                                        ## L:1531 |    280 | }
+  nop                                                ## L:1531 |   *282 | }
 
 GLCmd_PreInitMagma_end:
 

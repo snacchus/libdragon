@@ -78,6 +78,19 @@ temp_state {
 
 function DmaMagmaState();
 
+macro CopyMatrix(u16 src, u16 dst)
+{
+    vec16 m0 = load(src, 0x00);
+    vec16 m1 = load(src, 0x10);
+    vec16 m2 = load(src, 0x20);
+    vec16 m3 = load(src, 0x30);
+
+    store(m0, dst, 0x00);
+    store(m1, dst, 0x10);
+    store(m2, dst, 0x20);
+    store(m3, dst, 0x30);
+}
+
 command<8> GLCmd_PreInitMagma(u32 statePtr, u32 client_flags)
 {
     u32<$k0> flags = load(GL_STATE_FLAGS, 0);
@@ -180,6 +193,38 @@ command<8> GLCmd_PreInitMagma(u32 statePtr, u32 client_flags)
     {
         u8 cull = load(GL_TRI_CULL, 0);
         store(cull, MG_CULL_MODE, 0);
+    }
+
+    // Matrices
+    {
+        u16 copy_src;
+        u16 copy_dst;
+
+        u32 palette_enabled = flags & 0x4000; // FLAG_MATRIX_PALETTE
+        if (palette_enabled != 0)
+        {
+            u32<$s0> rdram_ptr;
+            u32<$s1> palette_ptr = load(GL_PALETTE_PTR);
+            u32 palette_index = load(GL_STATE_PALETTE_INDEX);
+            rdram_ptr = palette_ptr + palette_index;
+            dma_out_async(GL_MATRIX_PALETTE, rdram_ptr, MG_MATRIX_SIZE);
+
+            u8 cur_mtx_index = load(GL_CUR_MTX_INDEX);
+            palette_index = cur_mtx_index << 6;
+
+            rdram_ptr = palette_ptr + palette_index;
+            dma_in_async(MG_MATRIX_MV, rdram_ptr, MG_MATRIX_SIZE);
+        }
+        else
+        {
+            copy_src = GL_MATRIX_MODELVIEW;
+            copy_dst = MG_MATRIX_MV;
+            CopyMatrix(copy_src, copy_dst);
+        }
+
+        copy_src = GL_MATRIX_PROJECTION;
+        copy_dst = MG_MATRIX_P;
+        CopyMatrix(copy_src, copy_dst);
     }
 
     // Texturing

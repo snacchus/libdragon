@@ -529,8 +529,6 @@ typedef struct {
 
 _Static_assert((offsetof(gl_server_state_t, bound_textures) & 0x7) == 0, "Bound textures must be aligned to 8 bytes in server state");
 
-gl_server_state_t *gl_get_server_state();
-
 void gl_matrix_init();
 void gl_texture_init();
 void gl_lighting_init();

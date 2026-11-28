@@ -333,7 +333,17 @@ mg_input_assembly_parms_t array_object_get_input_assembly_parms(gl_array_object_
     parms.primitive_topology = get_primitive_topology(mode);
     parms.primitive_restart_enabled = get_is_restart_enabled(mode);
 
-    // TODO: matrix palette
+    array_t *mtx_index_array = &array_object->arrays[ARRAY_MTX_INDEX];
+    if (mtx_index_array->enabled) {
+        data_view_t mtx_index_data = data_cache_prepare_at_bounds(&array_object->mtx_index_data_cache, bounds);
+
+        parms.mtx_indices = mtx_index_data.pointer;
+        parms.mtx_indices_stride = mtx_index_data.stride;
+        parms.matrices = state->matrix_palette;
+        parms.matrices_stride = sizeof(state->matrix_palette[0]);
+    } else {
+        parms.mtx_indices = NULL;
+    }
 
     return parms;
 }

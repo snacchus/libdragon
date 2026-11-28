@@ -300,22 +300,14 @@ static uint32_t get_client_flags()
     return client_flags;
 }
 
-static void sync_matrix_stack()
-{
-    // The server state is not actually up to date in RDRAM, but doesn't need to be,
-    // because we don't access it from the CPU and only pass the pointer here.
-    // The state will be saved back to RDRAM before switching to the magma overlay.
-    gl_server_state_t *server_state = gl_get_server_state();
-    mg_matrix_load(&server_state->matrix_modelview);
-    mg_matrix_load_projection(&server_state->matrix_projection);
-}
-
 static void magma_init()
 {
     uint32_t client_flags = get_client_flags();
     gl2_write(GL_CMD_PRE_INIT_MAGMA, magma_rsp_state, client_flags);
 
-    sync_matrix_stack();
+    // This is a no-op, but forces MVP and normal matrix to be updated,
+    // because model-view and projection were set from the RSP in the command above.
+    mg_matrix_pop_count(0);
 }
 
 static void gl_rsp_begin(GLenum mode)
@@ -503,7 +495,7 @@ static void gl_rsp_vertex(const void *value, GLenum type, uint32_t size)
 
 static void load_matrix(uint8_t mtx_index)
 {
-    // TODO
+    mg_matrix_load(state->matrix_palette + mtx_index);
 }
 
 static void gl_rsp_mtx_index(const uint8_t *mtx_index)
@@ -522,11 +514,11 @@ static bool is_array_enabled(array_type_t type)
 static void get_array_element_convert_parms(array_convert_parms_t *parms, uint32_t index)
 {
     static const uint32_t offsets[] = {
-            offsetof(native_vertex_t, position),
-            offsetof(native_vertex_t, normal),
-            offsetof(native_vertex_t, color),
-            offsetof(native_vertex_t, texcoord),
-            offsetof(native_vertex_t, mtx_index),
+        offsetof(native_vertex_t, position),
+        offsetof(native_vertex_t, normal),
+        offsetof(native_vertex_t, color),
+        offsetof(native_vertex_t, texcoord),
+        offsetof(native_vertex_t, mtx_index),
     };
     data_layout_t layout = {
         .stride = sizeof(native_vertex_t)

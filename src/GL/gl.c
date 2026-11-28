@@ -28,8 +28,6 @@ uint32_t gl2_overlay_id;
 
 gl_state_t *state;
 
-static gl_server_state_t *server_state;
-
 uint32_t gl_get_type_size(GLenum type)
 {
     switch (type) {
@@ -66,7 +64,7 @@ void gl_init()
 
     gl_texture_init();
 
-    server_state = rspq_overlay_get_state(&rsp_gl);
+    gl_server_state_t *server_state = rspq_overlay_get_state(&rsp_gl);
     memset(server_state, 0, sizeof(gl_server_state_t));
 
     memcpy(&server_state->bound_textures[0], state->default_textures[0].srv_object, sizeof(gl_srv_texture_object_t));
@@ -182,11 +180,6 @@ void gl_close()
     free_uncached(state->matrix_palette);    
 
     free(state);
-}
-
-gl_server_state_t *gl_get_server_state()
-{
-    return server_state;
 }
 
 void gl_reset_uploaded_texture()
