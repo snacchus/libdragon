@@ -192,51 +192,6 @@ GLCmd_SetLightPos:
     #undef vmtx3_i
     #undef vmtx3_f
 
-    #############################################################
-    # GL_MatrixMarkDirty
-    #
-    # ARGS:
-    #   t1: Matrix index
-    #############################################################
-    .func GL_MatrixMarkDirty
-GL_MatrixMarkDirty:
-    #define mtx_index       t1
-    #define flag_offset     s7
-    #define flag_shift      t6
-    #define palette_index   t7
-    #define flag            t8
-    #define cur_flags       t9
-    bne mtx_index, PALETTE_MATRIX_INDEX, 1f
-    lw palette_index, %lo(GL_STATE_PALETTE_INDEX)
-
-    li flag, 1
-    srl palette_index, 6
-    srl flag_offset, palette_index, 3
-    lbu cur_flags, %lo(GL_STATE_PALETTE_DIRTY)(flag_offset)
-    and flag_shift, palette_index, 0x7
-    sllv flag, flag, flag_shift
-    or cur_flags, flag
-    jr ra
-    sb cur_flags, %lo(GL_STATE_PALETTE_DIRTY)(flag_offset)
-
-1:
-    lw cur_flags, %lo(GL_STATE_FLAGS)
-    # mark final matrix as dirty if modelview or projection matrix was changed
-    blt mtx_index, (GL_TEXTURE & 0xF), 1f
-    li flag, FLAG_FINAL_MTX_DIRTY
-    move flag, zero
-1:
-    or cur_flags, flag
-    jr ra
-    sw cur_flags, %lo(GL_STATE_FLAGS)
-    #undef mtx_index
-    #undef flag_offset
-    #undef flag_shift
-    #undef palette_index
-    #undef flag
-    #undef cur_flags
-    .endfunc
-
 GL_GetMatrixIndex:
     lbu t0, %lo(GL_STATE_MATRIX_MODE) + 1
     andi t1, t0, GL_MATRIX_PALETTE_ARB
@@ -273,8 +228,6 @@ GL_MatrixPushPop:
 
     # If popping the stack, pre-decrement the stack pointer before the DMA
     addi s0, -MG_MATRIX_SIZE
-    # Also mark the matrix as dirty
-    jal GL_MatrixMarkDirty
     move post_incr, zero
 
 1:
@@ -318,14 +271,10 @@ GL_MatrixCopyMultiplyImpl:
     lrv vrhs23_f, 0x40,rhs
 
     beqz multiply, GL_MtxMultSave # skip multiplication if only loading the matrix
-    li ra, 1f
-
-    jal GL_MtxMultWithRhs
-    move lhs, dst
-
-1:
-    j GL_MatrixMarkDirty
     move ra, ra2
+
+    j GL_MtxMultWithRhs
+    move lhs, dst
 
 GLCmd_MatrixCopy:
     #############################################################

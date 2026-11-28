@@ -113,8 +113,6 @@ void gl_init()
 
     server_state->palette_index = 0;
 
-    server_state->flags |= FLAG_FINAL_MTX_DIRTY;
-
     server_state->mat_ambient[0] = 0x1999;  // 0.2
     server_state->mat_ambient[1] = 0x1999;  // 0.2
     server_state->mat_ambient[2] = 0x1999;  // 0.2

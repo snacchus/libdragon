@@ -69,5 +69,5 @@ GL_STATE:
     GL_STATE_BLEND_DST:     .half   0
     GL_STATE_TEX_ENV_MODE:  .half   0
     GL_STATE_ALPHA_REF:     .byte   0
-    GL_STATE_PALETTE_DIRTY: .ds.b   PALETTE_DIRTY_FLAGS_SIZE
+    .align 4
 GL_STATE_END:

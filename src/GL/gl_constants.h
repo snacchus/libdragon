@@ -84,7 +84,6 @@
 #define FLAG_DEPTH_TEST         (1 << 16)
 #define FLAG_TEXTURE_ACTIVE     (1 << 17)
 #define FLAG_DEPTH_MASK         (1 << 18)
-#define FLAG_FINAL_MTX_DIRTY    (1 << 19)
 #define FLAG_LIGHT0             (1 << 20)
 #define FLAG_LIGHT1             (1 << 21)
 #define FLAG_LIGHT2             (1 << 22)
@@ -157,8 +156,6 @@
 #define RDPQ_TEXTURING_MASK ((SOM_SAMPLE_MASK | SOM_TEXTURE_LOD | SOMX_LOD_INTERPOLATE | SOMX_NUMLODS_MASK | SOM_TLUT_MASK)>>32)
 
 #define PALETTE_MATRIX_INDEX    3
-
-#define PALETTE_DIRTY_FLAGS_SIZE    ((MATRIX_PALETTE_SIZE+7)>>3)
 
 #define GLP_LIGHT_POSITION     0
 #define GLP_LIGHT_POSITIONW    6
