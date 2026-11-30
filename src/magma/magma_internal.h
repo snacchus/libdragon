@@ -29,4 +29,9 @@ mg_rsp_state_t *mg_get_rsp_state();
  */
 void mg_set_vertex_stride(uint32_t vertex_stride);
 
+/**
+ * @brief Calculate a hash from a vertex layout.
+ */
+uint32_t mg_vertex_layout_get_hash(const mg_vertex_layout_t *layout);
+
 #endif

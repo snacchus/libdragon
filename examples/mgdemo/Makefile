@@ -17,11 +17,6 @@ filesystem/%.sprite: assets/%.png
 	@echo "    [SPRITE] $@"
 	@$(N64_MKSPRITE) --compress -o "$(dir $@)" "$<"
 
-filesystem/%.mshdb: assets/%.glb
-	@mkdir -p $(dir $@)
-	@echo "    [MESH] $@"
-	@$(N64_MKMESH) -c 0 -o "$(dir $@)" "$<"
-
 $(BUILD_DIR)/mgdemo.dfs: $(assets_conv)
 $(BUILD_DIR)/mgdemo.elf: $(src:%.c=$(BUILD_DIR)/%.o)
 

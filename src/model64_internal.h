@@ -9,7 +9,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-#include "mgfx_mesh_types.h"
+#include "mgfx_model.h"
 #include "rdpq_mat.h"
 
 /** @brief model64 file magic header */

@@ -1,7 +1,19 @@
+#include "magma_math.h"
+#include "mgfx.h"
 #include "mgfx_model.h"
 #include "mgfx_model_internal.h"
 #include "asset.h"
 #include "dragonfs.h"
+#include "magma_internal.h"
+#include "hashtable_internal.h"
+#include "fnv1a.h"
+
+// TODO: better name
+typedef struct mgfx_registry_s {
+    hashtable_t pipelines;
+} mgfx_registry_t;
+
+typedef uint32_t pipeline_key;
 
 static mgfx_registry_t global_registry;
 
@@ -128,8 +140,8 @@ static void free_state(mgfx_model_state_t *state, mgfx_model_t *model)
     }
     for (size_t i = 0; i < model->meshes_count; i++) {
         for (size_t j = 0; j < model->meshes[i].submesh_count; j++) {
-            if (state->meshes[i].submesh_blocks[j])
-                rspq_block_free(state->meshes[i].submesh_blocks[j]);
+            if (state->meshes[i].submeshes[j].block)
+                rspq_block_free(state->meshes[i].submeshes[j].block);
         }
     }
     
@@ -222,17 +234,83 @@ static uint32_t get_buffer_count(mgfx_instance_config_t *config)
     return config->buffer_count > 0 ? config->buffer_count : 1;
 }
 
-static void update_node_matrix(mgfx_node_t *node)
+static size_t get_model_state_size(mgfx_model_t *model)
 {
-    if ((node->flags & MGFX_NODE_FLAG_MTX_DIRTY) == 0)
-        return;
-    
-    fm_mat4_from_srt(&node->transform.matrix, 
-        &node->transform.scale, 
-        &node->transform.rotation, 
-        &node->transform.position);
-    
-    node->flags &= ~MGFX_NODE_FLAG_MTX_DIRTY;
+    size_t size = sizeof(mgfx_model_state_t);
+    size += sizeof(mgfx_mesh_state_t) * model->meshes_count;
+    for (size_t i = 0; i < model->meshes_count; i++) {
+        size += sizeof(mgfx_submesh_state_t) * model->meshes[i].submesh_count;
+    }
+    size += sizeof(mgfx_material_state_t) * model->materials_count;
+    return size;
+}
+
+static void draw_submesh(const mgfx_submesh_t *submesh)
+{
+    mg_input_assembly_parms_t assembly_parms = {
+        .primitive_topology = submesh->primitive_topology,
+        .primitive_restart_enabled = submesh->primitive_restart_enabled
+    };
+
+    // TODO: skinned
+
+    if (submesh->indices != NULL) {
+        mg_draw_indexed(&assembly_parms, submesh->indices, submesh->indices_count, 0);
+    } else  {
+        mg_draw(&assembly_parms, submesh->vertices_count, 0);
+    }
+}
+
+static pipeline_key get_pipeline_key(mgfx_submesh_t *submesh)
+{
+    // TODO: pipeline features
+    return mg_vertex_layout_get_hash(&submesh->vertex_layout);
+}
+
+static mg_pipeline_t *get_submesh_pipeline(mgfx_submesh_t *submesh)
+{
+    pipeline_key key = get_pipeline_key(submesh);
+
+    mg_pipeline_t *pipeline = hashtable_lookup(&global_registry.pipelines, key);
+    if (pipeline == NULL) {
+        pipeline = mg_pipeline_create(&(mg_pipeline_parms_t) {
+            .vertex_layout = submesh->vertex_layout,
+            .vertex_shader_ucode = mgfx_get_shader_ucode(0) // TODO: features
+        });
+        hashtable_insert(&global_registry.pipelines, key, pipeline);
+    }
+
+    return pipeline;
+}
+
+static void init_mesh_state(mgfx_mesh_state_t *mesh_state, mgfx_submesh_state_t *submeshes, mgfx_mesh_t *mesh)
+{
+    mesh_state->submeshes = submeshes;
+
+    for (size_t i = 0; i < mesh->submesh_count; i++) {
+        mgfx_submesh_state_t *submesh_state = &mesh_state->submeshes[i];
+        mgfx_submesh_t *submesh = &mesh->submeshes[i];
+
+        submesh_state->pipeline = get_submesh_pipeline(submesh);
+
+        rspq_block_begin();
+        draw_submesh(submesh);
+        submesh_state->block = rspq_block_end();
+    }
+}
+
+static mgfx_model_state_t *create_model_state(mgfx_model_t *model)
+{
+    size_t state_size = get_model_state_size(model);
+    mgfx_model_state_t *state = calloc(1, state_size);
+    state->meshes = (mgfx_mesh_state_t*)&state[1];
+    state->materials = (mgfx_material_state_t*)&state->meshes[model->meshes_count];
+    mgfx_submesh_state_t *next_submesh_ptr = (mgfx_submesh_state_t*)&state->materials[model->materials_count];
+    for (size_t i = 0; i < model->meshes_count; i++) {
+        init_mesh_state(&state->meshes[i], next_submesh_ptr, &model->meshes[i]);
+        next_submesh_ptr += model->meshes[i].submesh_count;
+    }
+    return state;
 }
 
 mgfx_instance_t *mgfx_model_instantiate(mgfx_model_t *model, mgfx_instance_config_t *config)
@@ -249,6 +327,10 @@ mgfx_instance_t *mgfx_model_instantiate(mgfx_model_t *model, mgfx_instance_confi
         node->data = &model->nodes[i];
         node->instance = instance;
         memcpy(&node->transform, &node->data->transform, sizeof(mgfx_transform_t));
+    }
+
+    if (model->state == NULL) {
+        model->state = create_model_state(model);
     }
     
     return instance;
@@ -291,68 +373,102 @@ mgfx_node_t *mgfx_instance_find_node(mgfx_instance_t *instance, const char *name
     return NULL;
 }
 
-static size_t get_model_state_size(mgfx_model_t *model)
+static void update_node_matrix(mgfx_node_t *node)
 {
-    size_t size = sizeof(mgfx_model_state_t);
-    size += sizeof(mgfx_mesh_state_t) * model->meshes_count;
-    for (size_t i = 0; i < model->meshes_count; i++) {
-        size += sizeof(rspq_block_t*) * model->meshes[i].submesh_count;
-    }
-    size += sizeof(mgfx_material_state_t) * model->materials_count;
-    return size;
-}
+    if ((node->flags & MGFX_NODE_FLAG_MTX_DIRTY) == 0)
+        return;
 
-static mgfx_model_state_t *create_model_state(mgfx_model_t *model)
-{
-    size_t state_size = get_model_state_size(model);
-    mgfx_model_state_t *state = calloc(1, state_size);
-    state->meshes = (mgfx_mesh_state_t*)&state[1];
-    state->materials = (mgfx_material_state_t*)&state->meshes[model->meshes_count];
-    rspq_block_t **next_submesh_blocks_ptr = (rspq_block_t**)&state->materials[model->materials_count];
-    for (size_t i = 0; i < model->meshes_count; i++) {
-        state->meshes[i].submesh_blocks = next_submesh_blocks_ptr;
-        next_submesh_blocks_ptr += model->meshes[i].submesh_count;
-    }
-    return state;
-}
-
-static mgfx_model_state_t *get_model_state(mgfx_model_t *model)
-{
-    if (model->state == NULL)
-        model->state = create_model_state(model);
+    fm_mat4_t matrix;
     
-    return model->state;
-}
-
-static void update_node_matrices(mgfx_node_t *node)
-{
+    fm_mat4_from_srt(&matrix, 
+        &node->transform.scale, 
+        &node->transform.rotation, 
+        &node->transform.position);
     
+    mg_matrix_convert(node->matrix, &matrix);
+    
+    node->flags &= ~MGFX_NODE_FLAG_MTX_DIRTY;
 }
 
 static void update_matrices(mgfx_instance_t *instance)
 {
-    
+    for (size_t i = 0; i < instance->model->nodes_count; i++) {
+        mgfx_node_t *node = &instance->nodes[i];
+        update_node_matrix(node);
+    }
 }
 
-static void draw_node(mgfx_node_t *node)
+static void material_begin(mgfx_material_state_t *material)
+{
+    // TODO: block?
+    rdpq_mat_draw_begin(material->rdpq_mat);
+
+    // TODO: custom properties
+}
+
+static void material_end(mgfx_material_state_t *material)
+{
+    rdpq_mat_draw_end(material->rdpq_mat);
+}
+
+static void draw_mesh(mgfx_mesh_t *mesh, mgfx_mesh_state_t *mesh_state, int material_filter, mgfx_model_state_t *model_state)
+{
+    for (size_t i = 0; i < mesh->submesh_count; i++) {
+        mgfx_submesh_t *submesh = &mesh->submeshes[i];
+        int32_t material_index = submesh->material_index;
+        if (material_filter < 0) {
+            if (material_index >= 0) {
+                // TODO track active material
+                material_begin(&model_state->materials[material_index]);
+            }
+        } else if (material_index != material_filter) {
+            continue;
+        }
+
+        // TODO: track active pipeline
+        mg_pipeline_bind(mesh_state->submeshes[i].pipeline);
+        rspq_block_run(mesh_state->submeshes[i].block);
+
+        if (material_filter < 0 && material_index >= 0) {
+            material_end(&model_state->materials[material_index]);
+        }
+    }
+}
+
+static void draw_node(mgfx_node_t *node, int material_filter)
 {
     if (node->data->mesh_index < 0)
         return;
+        
+    mgfx_mesh_t *mesh = &node->instance->model->meshes[node->data->mesh_index];
+    mgfx_mesh_state_t *mesh_state = &node->instance->model->state->meshes[node->data->mesh_index];
 
-    if (node->data->skin_index >= 0) {
-        // TODO
-    } else {
-        // TODO
+    draw_mesh(mesh, mesh_state, material_filter, node->instance->model->state);
+}
+
+static void draw_node_tree(mgfx_node_t *node, int material_filter)
+{
+    // TODO: multiple buffers?
+    mg_matrix_push_multiply(node->matrix);
+
+    draw_node(node, material_filter);
+
+    for (size_t i = 0; i < node->data->children_count; i++) {
+        mgfx_node_t *child_node = &node->instance->nodes[node->data->children_indices[i]];
+        draw_node_tree(child_node, material_filter);
     }
+
+    // TODO: optimize popping for last child (pop_count)
+    mg_matrix_pop();
 }
 
 void mgfx_instance_draw(mgfx_instance_t *instance)
 {
     update_matrices(instance);
-    for (size_t i = 0; i < instance->model->nodes_count; i++) {
-        mgfx_node_t *node = &instance->nodes[i];
-        draw_node(node);
-    }
+    mgfx_node_t *root_node = &instance->nodes[instance->model->root_node_index];
+    draw_node_tree(root_node, -1);
+
+    // TODO: Alternative code path that sorts by materials first
 }
 
 void mgfx_instance_update(mgfx_instance_t *instance, float deltatime)
@@ -433,8 +549,16 @@ mgfx_mesh_t *mgfx_model_get_mesh(mgfx_model_t *model, uint32_t index)
 mgfx_mesh_t *mgfx_model_find_mesh(mgfx_model_t *model, const char *name)
 {
     for (size_t i = 0; i < model->meshes_count; i++) {
-        mgfx_mesh_t *mesh = &model->meshes[i];
+        //mgfx_mesh_t *mesh = &model->meshes[i];
         // TODO: add name to mgfx_mesh_t
     }
     return NULL;
+}
+
+/** Constructor to initialize the texture cache */
+__attribute__((constructor))
+void __mgfx_model_init(void)
+{
+    // Initialize the texture cache
+    hashtable_init(&global_registry.pipelines, 16, NULL);
 }

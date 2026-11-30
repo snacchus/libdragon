@@ -8,7 +8,7 @@
 #include "meshoptimizer/meshoptimizer.h"
 #include "cgltf.h"
 
-#include "../../include/mgfx_mesh_types.h"
+#include "../../src/magma/mgfx_model_internal.h"
 #include "../../include/mgfx_constants.h"
 #include "../../include/mgfx_macros.h"
 #include "../../include/magma_constants.h"

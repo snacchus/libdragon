@@ -14,6 +14,7 @@
 #include "dma.h"
 #include "model64.h"
 #include "model64_internal.h"
+#include "magma/mgfx_model_internal.h"
 #include "mgfx.h"
 #include "asset.h"
 #include "debug.h"

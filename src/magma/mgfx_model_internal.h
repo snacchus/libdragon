@@ -2,9 +2,7 @@
 #define __MGFX_MODEL_INTERNAL_H
 
 #include "mgfx_model.h"
-#include "rspq.h"
-#include "hashtable_internal.h"
-#include "mgfx.h"
+#include "magma_types.h"
 
 #define MGFX_MODEL_VERSION  1
 #define MGFX_MODEL_ID_LEN   3
@@ -16,13 +14,31 @@
 
 #define MGFX_NODE_FLAG_MTX_DIRTY        (1<<0)
 
-typedef uint32_t pipeline_key;
+typedef struct rspq_block_s rspq_block_t;
+
+typedef struct mgfx_submesh_s
+{
+    mg_vertex_layout_t vertex_layout;
+    mg_primitive_topology_t primitive_topology;
+    bool primitive_restart_enabled;
+    uint32_t vertices_count;
+    uint32_t indices_count;
+    void *vertices;
+    uint16_t *indices;
+    uint8_t *mtx_indices;
+    int32_t material_index;
+} mgfx_submesh_t;
+
+typedef struct mgfx_mesh_s
+{
+    uint32_t submesh_count;
+    mgfx_submesh_t *submeshes;
+} mgfx_mesh_t;
 
 typedef struct mgfx_transform_s {
     fm_vec3_t position;
     fm_quat_t rotation;
     fm_vec3_t scale;
-    fm_mat4_t matrix;
 } mgfx_transform_t;
 
 typedef struct mgfx_node_data_s {
@@ -35,12 +51,16 @@ typedef struct mgfx_node_data_s {
     mgfx_transform_t transform;
 } mgfx_node_data_t;
 
+typedef struct mgfx_submesh_state_s {
+    rspq_block_t *block;
+    mg_pipeline_t *pipeline;
+} mgfx_submesh_state_t;
+
 typedef struct mgfx_mesh_state_s {
-    rspq_block_t **submesh_blocks;
+    mgfx_submesh_state_t *submeshes;
 } mgfx_mesh_state_t;
 
 typedef struct mgfx_material_state_s {
-    mg_pipeline_t *pipeline;
     rdpq_mat_t *rdpq_mat;
 } mgfx_material_state_t;
 
@@ -98,10 +118,10 @@ typedef struct mgfx_animation_s {
 } mgfx_animation_t;
 
 /** @brief Decoded data for a keyframe */
-typedef struct decoded_keyframe_s {
+typedef struct mgfx_decoded_keyframe_s {
     float time;     ///< Time of keyframe
     float data[4];  ///< Data for keyframe
-} decoded_keyframe_t;
+} mgfx_decoded_keyframe_t;
 
 typedef struct mgfx_animation_instance_s {
     int32_t index;                      ///< Index of animation playing
@@ -113,7 +133,7 @@ typedef struct mgfx_animation_instance_s {
     bool done_decoding;                 ///< Whether there are more keyframes to read
     float speed;                        ///< The speed of an animation
     uint32_t frame_idx;                 ///< Index of next keyframe to read
-    decoded_keyframe_t *frames;         ///< Buffer for decoded keyframes
+    mgfx_decoded_keyframe_t *frames;    ///< Buffer for decoded keyframes
     mgfx_keyframe_t *curr_frame;        ///< Buffer for keyframe waiting to be copied
 } mgfx_animation_instance_t;
 
@@ -130,10 +150,5 @@ typedef struct mgfx_instance_s {
     mgfx_node_t *nodes;
     uint32_t buffer_count;
 } mgfx_instance_t;
-
-// TODO: better name
-typedef struct mgfx_registry_s {
-    hashtable_t pipelines;
-} mgfx_registry_t;
 
 #endif

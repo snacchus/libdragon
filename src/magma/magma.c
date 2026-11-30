@@ -188,6 +188,7 @@
 #include "rsp_magma.h"
 #include "../rdpq/rdpq_internal.h"
 #include "rsp_asm.h"
+#include "fnv1a.h"
 #include <malloc.h>
 
 /** @brief Metadata about a uniform defined by a shader. */
@@ -238,6 +239,18 @@ static mg_matrix_t *matrix_stack;
 
 /** @brief Overlay id of the magma ucode */
 uint32_t mg_overlay_id;
+
+uint32_t mg_vertex_layout_get_hash(const mg_vertex_layout_t *layout)
+{
+    uint32_t key = fnv1a_init();
+    for (size_t i = 0; i < layout->attribute_count; i++)
+    {
+        fnv1a_step(&key, layout->attributes[i].input);
+        fnv1a_step(&key, layout->attributes[i].offset);
+    }
+    fnv1a_step(&key, layout->stride);
+    return key;
+}
 
 void mg_uniform_load_raw(uint32_t offset, uint32_t size, const void *data)
 {
@@ -1168,8 +1181,7 @@ void mg_draw_indexed(const mg_input_assembly_parms_t *input_assembly_parms, cons
 
     The implementation might simply use dynamically assembled rspq blocks internally.
     So perhaps this could be a generic feature of rspq instead of being specific to magma.
-*/       
-
+*/
 
 /// @cond
 extern inline void mg_cmd_set_byte(uint32_t offset, uint8_t value);

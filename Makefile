@@ -91,7 +91,8 @@ LIBDRAGON_OBJS += \
 	$(BUILD_DIR)/flashram.o \
 	$(BUILD_DIR)/ucontext.o \
 	$(BUILD_DIR)/ucontext_asm.o \
-	$(BUILD_DIR)/coroutine.o
+	$(BUILD_DIR)/coroutine.o \
+	$(BUILD_DIR)/fnv1a.o
 
 include $(SOURCE_DIR)/kernel/libdragon.mk
 include $(SOURCE_DIR)/audio/libdragon.mk

@@ -22,7 +22,7 @@
 #include <stdarg.h>
 #include <math.h>
 
-#define BITCAST_F2I(f)   ({ uint32_t __i; float __f = (f); memcpy(&__i, &(__f), 4); __i; })
+#define BITCAST_F2UI(f)   ({ uint32_t __i; float __f = (f); memcpy(&__i, &(__f), 4); __i; })
 
 #define _wconv(type, v) ({ \
     typeof(v) _v = (v); \
@@ -54,7 +54,7 @@ void _w64(FILE *f, uint64_t v);
 #define w16(f, v) _w16(f, _wconv(uint16_t, v))
 #define w32(f, v) _w32(f, _wconv(uint32_t, v))
 #define w64(f, v) _w64(f, _wconv(uint64_t, v))
-#define wf32(f, v) _w32(f, BITCAST_F2I(v))
+#define wf32(f, v) _w32(f, BITCAST_F2UI(v))
 #define wf32approx(f, v, prec) wf32(f, roundf((v)/(prec))*(prec))
 #define wa(f, v, s) fwrite(v, s, 1, f)
 void wleb128u(FILE *f, uint64_t v);

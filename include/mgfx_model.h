@@ -3,13 +3,13 @@
 
 #include <stdint.h>
 
-#include "mgfx_mesh_types.h"
 #include "rdpq_mat.h"
 #include "fgeom.h"
 
-typedef struct mgfx_camera_s mgfx_camera_t;
 typedef struct mgfx_model_s mgfx_model_t;
 typedef struct mgfx_instance_s mgfx_instance_t;
+typedef struct mgfx_submesh_s mgfx_submesh_t;
+typedef struct mgfx_mesh_s mgfx_mesh_t;
 typedef struct mgfx_node_s mgfx_node_t;
 typedef struct mgfx_skin_s mgfx_skin_t;
 typedef struct mgfx_animation_s mgfx_animation_t;
