@@ -355,8 +355,8 @@ MgCmd_LoadUniform:
 
     .func Mg_MatrixMult
 Mg_MatrixMult:
-    #define lhs          s4
-    #define rhs          s3
+    #define lhs          s3
+    #define rhs          s4
     #define dst          s2
     #define v___         $v29
     #define vrhs_i       $v01
@@ -455,8 +455,8 @@ MgCmd_MatrixStack:
     #define is_proj         t6
     #define multiply        t7
     #define current_ptr     s1
-    #define mult_lhs        s4
-    #define mult_rhs        s3
+    #define mult_lhs        s3
+    #define mult_rhs        s4
     #define mult_dst        s2
     #define normal_ptr      s5
     #define norm_end        s6
@@ -496,7 +496,7 @@ MgCmd_MatrixStack:
     move mult_dst, current_ptr
 
     # Mulitply loaded matrix with current matrix if multiply flag is set
-    move mult_rhs, current_ptr
+    move mult_lhs, current_ptr
     bnez multiply, Mg_MatrixMult
     li ra, %lo(update_secondary_matrices)
     
