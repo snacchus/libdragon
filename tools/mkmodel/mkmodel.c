@@ -1,5 +1,5 @@
 /*
-    mkmodel: convert glTF 2.0 models into the model64 format for libdragon
+    mkmodel: convert glTF 2.0 models into the mgfx format for libdragon
     Written by Dennis Heinze <dennisjp.heinze@gmail.com>
 
     This tool is part of the Libdragon SDK.
@@ -23,10 +23,8 @@
 #include <sys/stat.h>
 #include "../common/assetcomp.h"
 
-#include "../../include/GL/gl_enums.h"
-#include "../../src/GL/gl_constants.h"
-#include "../../src/model64_internal.h"
-#include "../../src/model64_catmull.h"
+#include "../../src/magma/mgfx_model_internal.h"
+#include "../../src/catmull.h"
 
 
 #define CGLTF_IMPLEMENTATION
@@ -35,6 +33,7 @@
 #define ANIM_MAX_FPS 60.0f
 
 #define RSP_PRECISION       (1.0f/65536.0f)
+#define POS_SCALE           (1<<6)
 
 #define MIN_KEYFRAME_DT (1.0f/80.0f)
 
@@ -66,7 +65,7 @@ typedef struct gltf_anim_channel_s {
 
 typedef struct ordered_keyframe_s {
     size_t orig_index;
-    model64_keyframe_t keyframe;
+    mgfx_keyframe_t keyframe;
 } ordered_keyframe_t;
 
 typedef struct ordered_keyframe_array_s {
@@ -78,35 +77,9 @@ int flag_anim_stream = 1;
 int flag_verbose = 0;
 const char *n64_inst = NULL;
 
-uint32_t get_type_size(uint32_t type)
-{
-    switch (type) {
-    case GL_BYTE:
-        return sizeof(int8_t);
-    case GL_UNSIGNED_BYTE:
-        return sizeof(uint8_t);
-    case GL_SHORT:
-        return sizeof(int16_t);
-    case GL_UNSIGNED_SHORT:
-        return sizeof(uint16_t);
-    case GL_INT:
-        return sizeof(int32_t);
-    case GL_UNSIGNED_INT:
-        return sizeof(uint32_t);
-    case GL_FLOAT:
-        return sizeof(float);
-    case GL_DOUBLE:
-        return sizeof(double);
-    case GL_HALF_FIXED_N64:
-        return sizeof(int16_t);
-    default:
-        return 0;
-    }
-}
-
 void print_args( char * name )
 {
-    fprintf(stderr, "mkmodel -- Convert glTF 2.0 models into the model64 format for libdragon\n\n");
+    fprintf(stderr, "mkmodel -- Convert glTF 2.0 models into the mgfx format for libdragon\n\n");
     fprintf(stderr, "Usage: %s [flags] <input files...>\n", name);
     fprintf(stderr, "\n");
     fprintf(stderr, "Command-line flags:\n");
@@ -117,55 +90,49 @@ void print_args( char * name )
     fprintf(stderr, "\n");
 }
 
-model64_data_t* model64_alloc()
+mgfx_model_t* mgfx_alloc()
 {
-    model64_data_t *model = calloc(1, sizeof(model64_data_t));
-    model->magic = MODEL64_MAGIC;
-    model->version = MODEL64_VERSION;
+    mgfx_model_t *model = calloc(1, sizeof(mgfx_model_t));
+    memcpy(model->id, MGFX_MODEL_ID, sizeof(model->id));
+    model->version = MGFX_MODEL_VERSION;
     return model;
 }
 
-void node_free(model64_node_t *node)
+void node_free(mgfx_node_data_t *node)
 {
     if(node->name) {
         free(node->name);
     }
-    if(node->children) {
-        free(node->children);
-    }
-    if(node->material_indices) {
-        free(node->material_indices);
+    if(node->children_indices) {
+        free(node->children_indices);
     }
 }
 
-void anim_free(model64_anim_t *anim)
+void anim_free(mgfx_animation_t *anim)
 {
     if(anim->name) {
         free(anim->name);
     }
-    if(anim->keyframes) {
-        free(anim->keyframes);
-    }
     if(anim->tracks) {
         free(anim->tracks);
     }
+    if(anim->keyframes) {
+        free(anim->keyframes);
+    }
 }
 
-void model64_free(model64_data_t *model)
+void mgfx_free(mgfx_model_t *model)
 {
-    for (size_t i = 0; i < model->num_nodes; i++) {
+    for (size_t i = 0; i < model->nodes_count; i++) {
         node_free(&model->nodes[i]);
     }  
-    for (size_t i = 0; i < model->num_skins; i++) {
-        free(model->skins[i].joints);
-    }
-    for (size_t i = 0; i < model->num_meshes; i++) {
+    for (size_t i = 0; i < model->meshes_count; i++) {
         mesh_free(&model->meshes[i]);
     }
-    for (size_t i = 0; i < model->num_anims; i++) {
-        anim_free(&model->anims[i]);
+    for (size_t i = 0; i < model->animations_count; i++) {
+        anim_free(&model->animations[i]);
     }
-    for (size_t i = 0; i < model->num_materials; i++) {
+    for (size_t i = 0; i < model->materials_count; i++) {
         free(model->materials[i]);
     }
     if (model->meshes) {
@@ -177,8 +144,8 @@ void model64_free(model64_data_t *model)
     if (model->nodes) {
         free(model->nodes);
     }
-    if (model->anims) {
-        free(model->anims);
+    if (model->animations) {
+        free(model->animations);
     }
     if (model->materials) {
         free(model->materials);
@@ -189,155 +156,46 @@ void model64_free(model64_data_t *model)
     free(model);
 }
 
-uint32_t get_skin_index(model64_data_t *model, model64_skin_t *skin)
+void mgfx_write_header(mgfx_model_t *model, FILE *out)
 {
-    assert(skin);
-    uint32_t index = skin-(model->skins);
-    assert(index < model->num_skins);
-    return index;
-}
-
-void write_matrix(float *mtx, FILE *out)
-{
-    for(int i=0; i<16; i++) {
-        wf32approx(out, mtx[i], RSP_PRECISION);
-    }
-}
-
-void model64_write_header(model64_data_t *model, FILE *out)
-{
-    w32(out, model->magic);
-    w32(out, 0);
-    w32(out, model->version);
-    w32(out, model->num_nodes);
-    w32_placeholderf(out, "nodes");
-    w32(out, model->root_node);
-    w32(out, model->num_skins);
-    w32_placeholderf(out, "skins");
-    w32(out, model->num_meshes);
+    fwrite(MGFX_MODEL_ID, MGFX_MODEL_ID_LEN, 1, out);
+    w8(out, model->version);
+    w32(out, model->meshes_count);
     w32_placeholderf(out, "meshes");
-    w32(out, model->num_anims);
-    w32_placeholderf(out, "anims");
-    w32(out, model->num_materials);
+    w32(out, model->nodes_count);
+    w32_placeholderf(out, "nodes");
+    w32(out, model->root_node_index);
+    w32(out, model->max_node_depth);
+    w32(out, model->materials_count);
     w32_placeholderf(out, "materials");
-    w32(out, model->matdb_size);
     w32_placeholderf(out, "matdb");
-    w32(out, model->max_tracks);
-    if(flag_anim_stream) {
+    w32(out, model->matdb_size);
+    w32(out, model->animations_count);
+    w32_placeholderf(out, "animations");
+    w32(out, model->skins_count);
+    w32_placeholderf(out, "skins");
+    if(flag_anim_stream) { // animation_stream
         w32(out, 1);
     } else {
         w32(out, 0);
     }
-
-    w32(out, 0);
+    w32(out, 0); // state
 }
 
-void model64_write_skins(model64_data_t *model, FILE *out)
-{
-    walign(out, 4);
-    placeholder_set(out, "skins");
-    for(uint32_t i=0; i<model->num_skins; i++) {
-        placeholder_set(out, "skin%d", i);
-        w32(out, model->skins[i].num_joints);
-        w32_placeholderf(out, "skin%d_joints", i);
-    }
-    for(uint32_t i=0; i<model->num_skins; i++) {
-        placeholder_set(out, "skin%d_joints", i);
-        for(uint32_t j=0; j<model->skins[i].num_joints; j++) {
-            w32(out, model->skins[i].joints[j].node_idx);
-            write_matrix(model->skins[i].joints[j].inverse_bind_mtx, out);
-        }
-    }
-}
-
-uint32_t model64_get_node_children_total(model64_data_t *model)
-{
-    uint32_t num_children = 0;
-    for(uint32_t i=0; i<model->num_nodes; i++) {
-        num_children += model->nodes[i].num_children;
-    }
-    return num_children;
-}
-
-void write_node_transform(node_transform_t *transform, FILE *out)
-{
-    for(int i=0; i<3; i++) {
-        wf32approx(out, transform->pos[i], RSP_PRECISION);
-    }
-    for(int i=0; i<4; i++) {
-        wf32approx(out, transform->rot[i], RSP_PRECISION);
-    }
-    for(int i=0; i<3; i++) {
-        wf32approx(out, transform->scale[i], RSP_PRECISION);
-    }
-    write_matrix(transform->mtx, out);
-}
-
-void model64_write_node(model64_data_t *model, FILE *out, uint32_t index)
-{
-    w32_placeholderf(out, "node%d_name", index);
-    w32(out, model->nodes[index].mesh_index);
-    if(model->nodes[index].skin) {
-        w32_placeholderf(out, "skin%d", get_skin_index(model, model->nodes[index].skin));
-    } else {
-        w32(out, 0);
-    }
-    write_node_transform(&model->nodes[index].transform, out);
-    w32(out, model->nodes[index].parent);
-    w32(out, model->nodes[index].num_children);
-    w32_placeholderf(out, "node%d_children", index);
-    w32(out, model->nodes[index].num_materials);
-    if (model->nodes[index].material_indices) {
-        w32_placeholderf(out, "node%d_material_indices", index);
-    } else {
-        w32(out, 0);
-    }
-}
-
-void model64_write_nodes(model64_data_t *model, FILE *out)
-{
-    walign(out, 4);
-    placeholder_set(out, "nodes");
-    for(uint32_t i=0; i<model->num_nodes; i++) {
-        model64_write_node(model, out, i);
-    }
-    for(uint32_t i=0; i<model->num_nodes; i++) {
-        placeholder_set(out, "node%d_children", i);
-        for(uint32_t j=0; j<model->nodes[i].num_children; j++) {
-            w32(out, model->nodes[i].children[j]);
-        }
-    }
-    for(uint32_t i=0; i<model->num_nodes; i++) {
-        if (model->nodes[i].material_indices) {
-            placeholder_set(out, "node%d_material_indices", i);
-            for(uint32_t j=0; j<model->nodes[i].num_materials; j++) {
-                w32(out, model->nodes[i].material_indices[j]);
-            }
-        }
-    }
-    for(uint32_t i=0; i<model->num_nodes; i++)
-    {
-        if(model->nodes[i].name) {
-            placeholder_set(out, "node%d_name", i);
-            fwrite(model->nodes[i].name, strlen(model->nodes[i].name)+1, 1, out);
-        }
-    }
-}
-
-void model64_write_meshes(model64_data_t *model, FILE *out)
+void mgfx_write_meshes(mgfx_model_t *model, FILE *out)
 {
     walign(out, 4);
     placeholder_set(out, "meshes");
-    for(uint32_t i=0; i<model->num_meshes; i++) {
+    for(uint32_t i = 0; i < model->meshes_count; i++) {
         mgfx_mesh_t *mesh = &model->meshes[i];
         w32(out, mesh->submesh_count);
         w32_placeholderf(out, "submeshes%d", i);
     }
 
-    for(uint32_t i=0; i<model->num_meshes; i++) {
+    for(uint32_t i = 0; i < model->meshes_count; i++) {
         mgfx_mesh_t *mesh = &model->meshes[i];
         placeholder_set(out, "submeshes%d", i);
-        for(uint32_t j=0; j<mesh->submesh_count; j++) {
+        for(uint32_t j = 0; j < mesh->submesh_count; j++) {
             mgfx_submesh_t *submesh = &mesh->submeshes[j];
             w32(out, submesh->vertex_layout.stride);
             w32(out, submesh->vertex_layout.attribute_count);
@@ -360,12 +218,13 @@ void model64_write_meshes(model64_data_t *model, FILE *out)
             } else {
                 w32(out, 0);
             }
+            w32(out, submesh->material_index);
         }
     }
 
-    for(uint32_t i=0; i<model->num_meshes; i++) {
+    for(uint32_t i = 0; i < model->meshes_count; i++) {
         mgfx_mesh_t *mesh = &model->meshes[i];
-        for(uint32_t j=0; j<mesh->submesh_count; j++) {
+        for(uint32_t j = 0; j < mesh->submesh_count; j++) {
             mgfx_submesh_t *submesh = &mesh->submeshes[j];
             walign(out, sizeof(uint32_t));
             placeholder_set(out, "vtx_attributes%d_%d", i, j);
@@ -396,67 +255,62 @@ void model64_write_meshes(model64_data_t *model, FILE *out)
     }
 }
 
-void model64_write_anim_data(model64_anim_t *anim, FILE *out)
+void write_node_transform(mgfx_transform_t *transform, FILE *out)
 {
-    for(uint32_t i=0; i<anim->num_keyframes; i++) {
-        wf32(out, anim->keyframes[i].time);
-        wf32(out, anim->keyframes[i].time_req);
-        w16(out, anim->keyframes[i].track);
-        w16(out, anim->keyframes[i].data[0]);
-        w16(out, anim->keyframes[i].data[1]);
-        w16(out, anim->keyframes[i].data[2]);
+    for(int i = 0; i < 3; i++) {
+        wf32approx(out, transform->position.v[i], RSP_PRECISION);
+    }
+    for(int i = 0; i < 4; i++) {
+        wf32approx(out, transform->rotation.v[i], RSP_PRECISION);
+    }
+    for(int i = 0; i < 3; i++) {
+        wf32approx(out, transform->scale.v[i], RSP_PRECISION);
     }
 }
 
-void model64_write_anims(model64_data_t *model, FILE *out, FILE *anim_out)
+void mgfx_write_node(mgfx_node_data_t *node, FILE *out, uint32_t index)
 {
-    if(!anim_out) {
-        anim_out = out;
+    w32_placeholderf(out, "node%d_name", index);
+    w32(out, node->parent_index);
+    w32(out, node->children_count);
+    w32_placeholderf(out, "node%d_children", index);
+    w32(out, node->mesh_index);
+    w32(out, node->skin_index);
+    write_node_transform(&node->transform, out);
+}
+
+void mgfx_write_nodes(mgfx_model_t *model, FILE *out)
+{
+    walign(out, 4);
+    placeholder_set(out, "nodes");
+    for(uint32_t i = 0; i < model->nodes_count; i++) {
+        mgfx_write_node(&model->nodes[i], out, i);
+    }
+    for(uint32_t i = 0; i < model->nodes_count; i++) {
+        if(model->nodes[i].name) {
+            placeholder_set(out, "node%d_name", i);
+            fwrite(model->nodes[i].name, strlen(model->nodes[i].name)+1, 1, out);
+        }
     }
     walign(out, 4);
-    placeholder_set(out, "anims");
-    for(uint32_t i=0; i<model->num_anims; i++) {
-        w32_placeholderf(out, "anim%d_name", i);
-        float pos_scale = (model->anims[i].pos_f2-model->anims[i].pos_f1)/65535.0f;
-        float scale_scale = (model->anims[i].scale_f2-model->anims[i].scale_f1)/65535.0f;
-        wf32approx(out, pos_scale, RSP_PRECISION/65535.0f);
-        wf32approx(out, model->anims[i].pos_f1, RSP_PRECISION);
-        wf32approx(out, scale_scale, RSP_PRECISION/65535.0f);
-        wf32approx(out, model->anims[i].scale_f1, RSP_PRECISION);
-        wf32(out, model->anims[i].duration);
-        w32(out, model->anims[i].num_keyframes);
-        w32_placeholderf(out, "anim%d_keyframes", i);
-        w32(out, model->anims[i].num_tracks);
-        w32_placeholderf(out, "anim%d_tracks", i);
-    }
-    for(uint32_t i=0; i<model->num_anims; i++) {
-        placeholder_set(out, "anim%d_tracks", i);
-        for(uint32_t j=0; j<model->anims[i].num_tracks; j++) {
-            w16(out, model->anims[i].tracks[j]);
+    for(uint32_t i = 0; i < model->nodes_count; i++) {
+        if (model->nodes[i].children_count) {
+            placeholder_set(out, "node%d_children", i);
+            for(uint32_t j = 0; j < model->nodes[i].children_count; j++) {
+                w32(out, model->nodes[i].children_indices[j]);
+            }
         }
-    }
-    for(uint32_t i=0; i<model->num_anims; i++) {
-        char *anim_name = model->anims[i].name;
-        if(anim_name) {
-            placeholder_set(out, "anim%d_name", i);
-            fwrite(anim_name, strlen(anim_name)+1, 1, out);
-        }
-    }
-    for(uint32_t i=0; i<model->num_anims; i++) {
-        walign(anim_out, 4);
-        placeholder_set_offset(out, ftell(anim_out), "anim%d_keyframes", i);
-        model64_write_anim_data(&model->anims[i], anim_out);
     }
 }
 
-void model64_write_materials(model64_data_t *model, FILE *out)
+void mgfx_write_materials(mgfx_model_t *model, FILE *out)
 {
     walign(out, 4);
     placeholder_set(out, "materials");
-    for (size_t i = 0; i < model->num_materials; i++) {
+    for (size_t i = 0; i < model->materials_count; i++) {
         w32_placeholderf(out, "material%d", i);
     }
-    for (size_t i = 0; i < model->num_materials; i++) {
+    for (size_t i = 0; i < model->materials_count; i++) {
         placeholder_set(out, "material%d", i);
         fputs(model->materials[i], out);
         w8(out, 0);
@@ -466,150 +320,170 @@ void model64_write_materials(model64_data_t *model, FILE *out)
     wa(out, model->matdb, model->matdb_size);
 }
 
-void model64_write(model64_data_t *model, FILE *out, FILE *anim_out)
+void mgfx_write_anim_data(mgfx_animation_t *anim, FILE *out)
 {
-    model64_write_header(model, out);
-    model64_write_meshes(model, out);
-    model64_write_nodes(model, out);
-    model64_write_skins(model, out);
-    model64_write_anims(model, out, anim_out);
-    model64_write_materials(model, out);
+    for(uint32_t i = 0; i < anim->keyframes_count; i++) {
+        wf32(out, anim->keyframes[i].time);
+        wf32(out, anim->keyframes[i].time_req);
+        w16(out, anim->keyframes[i].track);
+        w16(out, anim->keyframes[i].data[0]);
+        w16(out, anim->keyframes[i].data[1]);
+        w16(out, anim->keyframes[i].data[2]);
+    }
+}
+
+void mgfx_write_animations(mgfx_model_t *model, FILE *out, FILE *anim_out)
+{
+    if(!anim_out) {
+        anim_out = out;
+    }
+    walign(out, 4);
+    placeholder_set(out, "animations");
+    for(uint32_t i = 0; i < model->animations_count; i++) {
+        w32_placeholderf(out, "anim%d_name", i);
+        float pos_scale = (model->animations[i].pos_f2-model->animations[i].pos_f1)/65535.0f;
+        float scale_scale = (model->animations[i].scale_f2-model->animations[i].scale_f1)/65535.0f;
+        wf32approx(out, pos_scale, RSP_PRECISION/65535.0f);
+        wf32approx(out, model->animations[i].pos_f1, RSP_PRECISION);
+        wf32approx(out, scale_scale, RSP_PRECISION/65535.0f);
+        wf32approx(out, model->animations[i].scale_f1, RSP_PRECISION);
+        wf32(out, model->animations[i].duration);
+        w32(out, model->animations[i].keyframes_count);
+        w32_placeholderf(out, "anim%d_keyframes", i);
+        w32(out, model->animations[i].tracks_count);
+        w32_placeholderf(out, "anim%d_tracks", i);
+    }
+    for(uint32_t i = 0; i < model->animations_count; i++) {
+        placeholder_set(out, "anim%d_tracks", i);
+        for(uint32_t j = 0; j < model->animations[i].tracks_count; j++) {
+            w16(out, model->animations[i].tracks[j]);
+        }
+    }
+    for(uint32_t i = 0; i < model->animations_count; i++) {
+        char *anim_name = model->animations[i].name;
+        if(anim_name) {
+            placeholder_set(out, "anim%d_name", i);
+            fwrite(anim_name, strlen(anim_name)+1, 1, out);
+        }
+    }
+    for(uint32_t i = 0; i < model->animations_count; i++) {
+        walign(anim_out, 4);
+        placeholder_set_offset(out, ftell(anim_out), "anim%d_keyframes", i);
+        mgfx_write_anim_data(&model->animations[i], anim_out);
+    }
+}
+
+void mgfx_write_skins(mgfx_model_t *model, FILE *out)
+{
+    walign(out, 4);
+    placeholder_set(out, "skins");
+    for(uint32_t i = 0; i < model->skins_count; i++) {
+        placeholder_set(out, "skin%d", i);
+        w32(out, model->skins[i].joints_count);
+        w32_placeholderf(out, "skin%d_joints", i);
+    }
+    for(uint32_t i = 0; i < model->skins_count; i++) {
+        placeholder_set(out, "skin%d_joints", i);
+        for(uint32_t j = 0; j < model->skins[i].joints_count; j++) {
+            w32(out, model->skins[i].joint_indices[j]);
+        }
+    }
+}
+
+void mgfx_write(mgfx_model_t *model, FILE *out, FILE *anim_out)
+{
+    mgfx_write_header(model, out);
+    mgfx_write_meshes(model, out);
+    mgfx_write_nodes(model, out);
+    mgfx_write_materials(model, out);
+    mgfx_write_animations(model, out, anim_out);
+    mgfx_write_skins(model, out);
     placeholder_clear();
 }
 
-void make_node_idx_list(cgltf_data *data, cgltf_node **node_list, cgltf_size num_nodes, uint32_t **idx_list)
+void make_node_idx_list(cgltf_data *data, cgltf_node **node_list, cgltf_size nodes_count, uint32_t **idx_list)
 {
-    uint32_t *list = calloc(num_nodes, sizeof(uint32_t));
-    for(size_t i=0; i<num_nodes; i++) {
+    uint32_t *list = calloc(nodes_count, sizeof(uint32_t));
+    for (size_t i = 0; i < nodes_count; i++) {
         list[i] = cgltf_node_index(data, node_list[i]);
     }
     *idx_list = list;
 }
 
-void convert_node(cgltf_data *data, model64_data_t *model_data, cgltf_node *in_node, model64_node_t *out_node)
+void convert_node(cgltf_data *data, mgfx_model_t *model, cgltf_node *in_node, mgfx_node_data_t *out_node)
 {
-    if(in_node->name && in_node->name[0] != '\0') {
+    if (in_node->name && in_node->name[0] != '\0') {
         out_node->name = strdup(in_node->name);
     }
-    if(in_node->mesh) {
-        out_node->mesh_index = cgltf_mesh_index(data, in_node->mesh);
-        out_node->num_materials = in_node->mesh->primitives_count;
-        if (out_node->num_materials > 0) {
-            out_node->material_indices = calloc(out_node->num_materials, sizeof(uint32_t));
-        }
-        for (size_t i = 0; i < in_node->mesh->primitives_count; i++) {
-            if (in_node->mesh->primitives[i].material) {
-                out_node->material_indices[i] = cgltf_material_index(data, in_node->mesh->primitives[i].material);
-            } else {
-                out_node->material_indices[i] = INDEX_MISSING;
-            }
-        }
+    if (in_node->parent) {
+        out_node->parent_index = cgltf_node_index(data, in_node->parent);
     } else {
-        out_node->mesh_index = INDEX_MISSING;
+        out_node->parent_index = MGFX_INDEX_MISSING;
     }
-    if(in_node->skin) {
-        out_node->skin = &model_data->skins[cgltf_skin_index(data, in_node->skin)];
-    }
-    if(in_node->parent) {
-        out_node->parent = cgltf_node_index(data, in_node->parent);
-    } else {
-        out_node->parent = model_data->num_nodes;
-    }
-    out_node->num_children = in_node->children_count;
+    out_node->children_count = in_node->children_count;
     if(in_node->children_count > 0) {
-        make_node_idx_list(data, in_node->children, in_node->children_count, &out_node->children);
+        make_node_idx_list(data, in_node->children, in_node->children_count, &out_node->children_indices);
+    }
+    if (in_node->mesh) {
+        out_node->mesh_index = cgltf_mesh_index(data, in_node->mesh);
+    } else {
+        out_node->mesh_index = MGFX_INDEX_MISSING;
+    }
+    if (in_node->skin) {
+        out_node->skin_index = cgltf_skin_index(data, in_node->skin);
+    } else {
+        out_node->skin_index = MGFX_INDEX_MISSING;
     }
 
     //Copy translation
-    out_node->transform.pos[0] = in_node->translation[0];
-    out_node->transform.pos[1] = in_node->translation[1];
-    out_node->transform.pos[2] = in_node->translation[2];
+    out_node->transform.position.v[0] = in_node->translation[0] * POS_SCALE;
+    out_node->transform.position.v[1] = in_node->translation[1] * POS_SCALE;
+    out_node->transform.position.v[2] = in_node->translation[2] * POS_SCALE;
     //Copy rotation
-    out_node->transform.rot[0] = in_node->rotation[0];
-    out_node->transform.rot[1] = in_node->rotation[1];
-    out_node->transform.rot[2] = in_node->rotation[2];
-    out_node->transform.rot[3] = in_node->rotation[3];
+    out_node->transform.rotation.v[0] = in_node->rotation[0];
+    out_node->transform.rotation.v[1] = in_node->rotation[1];
+    out_node->transform.rotation.v[2] = in_node->rotation[2];
+    out_node->transform.rotation.v[3] = in_node->rotation[3];
     //Copy scale
-    out_node->transform.scale[0] = in_node->scale[0];
-    out_node->transform.scale[1] = in_node->scale[1];
-    out_node->transform.scale[2] = in_node->scale[2];
-    //Set local transform
-    cgltf_node_transform_local(in_node, out_node->transform.mtx);
+    out_node->transform.scale.v[0] = in_node->scale[0];
+    out_node->transform.scale.v[1] = in_node->scale[1];
+    out_node->transform.scale.v[2] = in_node->scale[2];
 }
 
-void convert_root_node(cgltf_scene *scene, cgltf_data *data, model64_data_t *model)
+void convert_root_node(cgltf_scene *scene, cgltf_data *data, mgfx_model_t *model)
 {
     if(scene->nodes_count > 1) {
         //Generate a node for grouping the scene
-        model->root_node = data->nodes_count;
-        model->nodes[model->root_node].parent = model->num_nodes;
-        model->nodes[model->root_node].num_children = scene->nodes_count;
-        model->nodes[model->root_node].children = calloc(scene->nodes_count, sizeof(uint32_t));
+        model->root_node_index = data->nodes_count;
+        mgfx_node_data_t *root_node = &model->nodes[model->root_node_index];
+        root_node->name = strdup("ROOT");
+        root_node->parent_index = MGFX_INDEX_MISSING;
+        root_node->children_count = scene->nodes_count;
+        root_node->children_indices = calloc(scene->nodes_count, sizeof(uint32_t));
+        make_node_idx_list(data, scene->nodes, scene->nodes_count, &root_node->children_indices);
+        root_node->mesh_index = MGFX_INDEX_MISSING;
+        root_node->skin_index = MGFX_INDEX_MISSING;
         //Initialize rotation to identity quaternion
-        model->nodes[model->root_node].transform.rot[3] = 1.0f;
+        fm_quat_identity(&root_node->transform.rotation);
         //Initialize scale to default
-        model->nodes[model->root_node].transform.scale[0] = 1.0f;
-        model->nodes[model->root_node].transform.scale[1] = 1.0f;
-        model->nodes[model->root_node].transform.scale[2] = 1.0f;
-        //Initialize local matrix to identity
-        model->nodes[model->root_node].transform.mtx[0] = 1.0f;
-        model->nodes[model->root_node].transform.mtx[5] = 1.0f;
-        model->nodes[model->root_node].transform.mtx[10] = 1.0f;
-        model->nodes[model->root_node].transform.mtx[15] = 1.0f;
-        model->nodes[model->root_node].mesh_index = INDEX_MISSING;
-        make_node_idx_list(data, scene->nodes, scene->nodes_count, &model->nodes[model->root_node].children);
+        root_node->transform.scale.v[0] = 1.0f;
+        root_node->transform.scale.v[1] = 1.0f;
+        root_node->transform.scale.v[2] = 1.0f;
         //Reassign parent nodes of scene nodes to generated node
-        for(uint32_t i=0; i<scene->nodes_count; i++) {
-            model->nodes[cgltf_node_index(data, scene->nodes[i])].parent = model->root_node;
+        for(uint32_t i = 0; i < scene->nodes_count; i++) {
+            model->nodes[cgltf_node_index(data, scene->nodes[i])].parent_index = model->root_node_index;
         }
     } else {
-        model->root_node = cgltf_node_index(data, scene->nodes[0]);
+        model->root_node_index = cgltf_node_index(data, scene->nodes[0]);
     }
 }
 
-int convert_skin(cgltf_data *data, cgltf_skin *in_skin, model64_skin_t *out_skin)
+int convert_skin(cgltf_data *data, cgltf_skin *in_skin, mgfx_skin_t *out_skin)
 {
-    if(in_skin->joints_count > MATRIX_PALETTE_SIZE) {
-        if (in_skin->name != NULL) {
-            fprintf(stderr, "Error: Found %zd joints in skin %s.\n", in_skin->joints_count, in_skin->name);
-        } else {
-            fprintf(stderr, "Error: Found %zd joints in skin %zd.\n", in_skin->joints_count, cgltf_skin_index(data, in_skin));
-        }
-        fprintf(stderr, "Error: A maximum of %d joints are allowed in a skin.\n", MATRIX_PALETTE_SIZE);
-        return 1;
-    }
-    out_skin->num_joints = in_skin->joints_count;
-    out_skin->joints = calloc(in_skin->joints_count, sizeof(model64_joint_t));
-    cgltf_accessor *ibm_accessor = in_skin->inverse_bind_matrices;
-    float *ibm_buffer = NULL;
-    if(ibm_accessor) {
-        size_t num_components = cgltf_num_components(ibm_accessor->type);
-        size_t num_values = num_components * ibm_accessor->count;
-        ibm_buffer = malloc(sizeof(float) * num_values);
-
-        // Convert all data to floats (because cgltf provides this very convenient function)
-        // TODO: More sophisticated conversion that doesn't always use floats as intermediate values
-        //       Might not be worth it since the majority of tools will probably only export floats anyway?
-        if (cgltf_accessor_unpack_floats(ibm_accessor, ibm_buffer, num_values) == 0) {
-            fprintf(stderr, "Error: failed reading inverse bind matrices.\n");
-            free(ibm_buffer);
-            return 1;
-        }
-    }
-    
-    for(uint32_t i=0; i<out_skin->num_joints; i++) {
-        out_skin->joints[i].node_idx = cgltf_node_index(data, in_skin->joints[i]);
-        if(ibm_buffer) {
-            memcpy(out_skin->joints[i].inverse_bind_mtx, &ibm_buffer[i*16], sizeof(float)*16);
-        } else {
-            out_skin->joints[i].inverse_bind_mtx[0] = 1.0f;
-            out_skin->joints[i].inverse_bind_mtx[5] = 1.0f;
-            out_skin->joints[i].inverse_bind_mtx[10] = 1.0f;
-            out_skin->joints[i].inverse_bind_mtx[15] = 1.0f;
-        }
-    }
-    if(ibm_buffer) {
-        free(ibm_buffer);
+    out_skin->joints_count = in_skin->joints_count;
+    out_skin->joint_indices = calloc(in_skin->joints_count, sizeof(uint32_t));
+    for(uint32_t i = 0; i < out_skin->joints_count; i++) {
+        out_skin->joint_indices[i] = cgltf_node_index(data, in_skin->joints[i]);
     }
     return 0;
 }
@@ -617,18 +491,18 @@ int convert_skin(cgltf_data *data, cgltf_skin *in_skin, model64_skin_t *out_skin
 void normalize_vector(float *vec, size_t num_elements)
 {
     float mag2 = 0.0f;
-    for(size_t i=0; i<num_elements; i++) {
+    for(size_t i = 0; i < num_elements; i++) {
         mag2 += vec[i]*vec[i];
     }
     float scale = 1.0f/sqrtf(mag2);
-    for(size_t i=0; i<num_elements; i++) {
+    for(size_t i = 0; i < num_elements; i++) {
         vec[i] *= scale;
     }
 }
 
 void lerp_vector(float *out, float *in1, float *in2, size_t num_elements, float time)
 {
-    for(size_t i=0; i<num_elements; i++) {
+    for(size_t i = 0; i < num_elements; i++) {
         out[i] = ((1-time)*in1[i])+(time*in2[i]);
     }
 }
@@ -637,7 +511,7 @@ void lerp_quat(float *out, float *in1, float *in2, float time)
 {
     float dot = (in1[0]*in2[0])+(in1[1]*in2[1])+(in1[2]*in2[2])+(in1[3]*in2[3]);
     float out_scale  = (dot >= 0) ? 1.0f : -1.0f;
-    for(size_t i=0; i<4; i++) {
+    for(size_t i = 0; i < 4; i++) {
         out[i] = ((1-time)*in1[i])+(out_scale*time*in2[i]);
     }
     normalize_vector(out, 4);
@@ -659,7 +533,7 @@ void slerp_vector(float *out, float *in1, float *in2, float time)
         lerp_vector(out, in1, in2, 4, time);
         return;
     }
-    for(int i=0; i<4; i++) {
+    for(int i = 0; i < 4; i++) {
         float outvk = (sinf(alpha*(1-time))/sinf(alpha))*in1[i];
         float outvk_next = sign*(sinf(alpha*time)/sinf(alpha))*in2[i];
         out[i] = outvk+outvk_next;
@@ -670,7 +544,7 @@ void spline_interpolate_vector(float *out, float *in1, float *in2, float *in_tan
 {
     float t2 = time*time;
     float t3 = t2*time;
-    for(size_t i=0; i<num_elements; i++) {
+    for(size_t i = 0; i < num_elements; i++) {
         float term1, term2, term3, term4;
         term1 = ((2*t3)-(3*t2)+1)*in1[i];
         term2 = duration*(t3-(2*t2)+time)*out_tangent[i];
@@ -726,8 +600,8 @@ int read_anim_channel(cgltf_data *data, cgltf_animation_channel *in_channel, glt
     } else {
         out_read_offset = 0;
     }
-    for(size_t i=0; i<out_channel->num_keyframes; i++) {
-        for(size_t j=0; j<out_channel->out_num_components; j++) {
+    for(size_t i = 0; i < out_channel->num_keyframes; i++) {
+        for(size_t j = 0; j < out_channel->out_num_components; j++) {
             if(out_channel->output_min[j] >= out_channel->output[(i*channel_pitch)+j+out_read_offset]) {
                 out_channel->output_min[j] = out_channel->output[(i*channel_pitch)+j+out_read_offset];
             }
@@ -785,9 +659,9 @@ bool gltf_channel_can_remove(cgltf_data *gltf_data, gltf_anim_channel_t *channel
     if(channel->interpolation == cgltf_interpolation_type_cubic_spline) {
         channel_offset = channel->out_num_components;
     }
-    for(size_t i=0; i<channel->num_keyframes; i++) {
+    for(size_t i = 0; i < channel->num_keyframes; i++) {
         float *data = &channel->output[(i*channel_pitch)+channel_offset];
-        for(size_t j=0; j<channel->out_num_components; j++) {
+        for(size_t j = 0; j < channel->out_num_components; j++) {
             if(fabsf(data[j]-node_xform[j]) > 0.5f*RSP_PRECISION) {
                 return false;
             }
@@ -817,7 +691,7 @@ void sample_anim_channel(gltf_anim_channel_t *channel, float time, float *out)
         memcpy(out, src, num_components*sizeof(float));
         return;
     }
-    for(size_t i=0; i<channel->num_keyframes-1; i++) {
+    for(size_t i = 0; i < channel->num_keyframes-1; i++) {
         if(time >= channel->time[i] && time <= channel->time[i+1]) {
             float *curr = &channel->output[src_pitch*i];
             float *next = &channel->output[src_pitch*(i+1)];
@@ -901,11 +775,11 @@ float calc_min_midpoint_error(gltf_anim_channel_t *channel, int *removed_point)
     float sample[4] = {0};
     float approx_sample[4] = {0};
     float min_error = FLT_MAX;
-    for(size_t i=1; i<channel->samples.num_keyframes-1; i++) {
+    for(size_t i=1; i < channel->samples.num_keyframes-1; i++) {
         memcpy(sample, channel->samples.keyframes[i].data, channel->out_num_components*sizeof(float));
         approx_removed_keyframe(channel, approx_sample, i);
         float mse_error  = 0.0f;
-        for(int j=0; j<channel->out_num_components; j++) {
+        for(int j = 0; j < channel->out_num_components; j++) {
             float error = (sample[j]-approx_sample[j])*(sample[j]-approx_sample[j]);
             mse_error += error;
         }
@@ -927,7 +801,7 @@ void make_anim_channel_samples(gltf_anim_channel_t *channel, float duration)
     int removed_point;
     size_t num_components = channel->out_num_components;
     size_t num_frames = floorf(duration*ANIM_MAX_FPS);
-    for(size_t i=0; i<num_frames+1; i++) {
+    for(size_t i = 0; i < num_frames+1; i++) {
         float time = (duration*i)/num_frames;
         sample_anim_channel(channel, time, sample);
         add_anim_sample(&channel->samples, time, sample, num_components);
@@ -939,7 +813,7 @@ void make_anim_channel_samples(gltf_anim_channel_t *channel, float duration)
     if(flag_verbose) {
         printf("Reduced %zd keyframes to %zd keyframes.\n", start_keyframes, channel->samples.num_keyframes);
     }
-    for(size_t i=0; i<channel->samples.num_keyframes-2; i++) {
+    for(size_t i = 0; i < channel->samples.num_keyframes-2; i++) {
         channel->samples.keyframes[i+2].time_req = channel->samples.keyframes[i].time;
     }
     channel->samples.keyframes[0].time_req = 0;
@@ -961,36 +835,36 @@ void delete_gltf_anim_channel(gltf_anim_channel_t *channel)
 
 void delete_gltf_anim_channel_array(gltf_anim_channel_t *channels, size_t num_channels)
 {
-    for(size_t i=0; i<num_channels; i++) {
+    for(size_t i = 0; i < num_channels; i++) {
         delete_gltf_anim_channel(&channels[i]);
     }
     free(channels);
 }
 
-bool anim_build_tracks(cgltf_data *data, gltf_anim_channel_t *channels, size_t num_channels, model64_anim_t *out_anim)
+bool anim_build_tracks(cgltf_data *data, gltf_anim_channel_t *channels, size_t num_channels, mgfx_animation_t *out_anim)
 {
-    for(size_t i=0; i<num_channels; i++) {
+    for(size_t i = 0; i < num_channels; i++) {
         if(!gltf_channel_can_remove(data, &channels[i])) {
-            out_anim->tracks = realloc(out_anim->tracks, sizeof(uint16_t)*(out_anim->num_tracks+1));
+            out_anim->tracks = realloc(out_anim->tracks, sizeof(uint16_t)*(out_anim->tracks_count+1));
             uint32_t component;
             switch(channels[i].target_path) {
                 case cgltf_animation_path_type_translation:
-                    component = ANIM_COMPONENT_POS;
+                    component = MGFX_ANIM_COMPONENT_POS;
                     break;
                     
                 case cgltf_animation_path_type_rotation:
-                    component = ANIM_COMPONENT_ROT;
+                    component = MGFX_ANIM_COMPONENT_ROT;
                     break;
                     
                 case cgltf_animation_path_type_scale:
-                    component = ANIM_COMPONENT_SCALE;
+                    component = MGFX_ANIM_COMPONENT_SCALE;
                     break;
                     
                 default:
                     fprintf(stderr, "Error: invalid animation channel target path %d\n", channels[i].target_path);
                     return false;
             }
-            out_anim->tracks[out_anim->num_tracks++] = (component << 14)|channels[i].node_index;
+            out_anim->tracks[out_anim->tracks_count++] = (component << 14)|channels[i].node_index;
         } else {
             if(flag_verbose) {
                 printf("Excluding animation channel %zd from animation tracks\n", i);
@@ -1002,7 +876,7 @@ bool anim_build_tracks(cgltf_data *data, gltf_anim_channel_t *channels, size_t n
 
 void calc_normalized_u16(uint16_t *out, float *in, size_t count, float min, float max)
 {
-    for(size_t i=0; i<count; i++) {
+    for(size_t i = 0; i < count; i++) {
         if(fabsf(max-min) > 0.5f*RSP_PRECISION) {
             out[i] = ((in[i]-min)*(65535.0f/(max-min)))+0.5f;
         } else {
@@ -1018,7 +892,7 @@ void quantize_quaternion(uint16_t *out, float *in)
     int max_axis_sign = -1;
     float stored_axes[3];
     uint16_t quantized_axes[3];
-    for(size_t i=0; i<4; i++) {
+    for(size_t i = 0; i < 4; i++) {
         float input = in[i];
         float abs_input = fabsf(input);
         
@@ -1033,12 +907,12 @@ void quantize_quaternion(uint16_t *out, float *in)
         }
     }
     size_t axis_num = 0;
-    for(size_t i=0; i<4; i++) {
+    for(size_t i = 0; i < 4; i++) {
         if(i != max_axis) {
             stored_axes[axis_num++] = in[i];
         }
     }
-    for(size_t i=0; i<3; i++) {
+    for(size_t i = 0; i < 3; i++) {
         quantized_axes[i] = ((stored_axes[i]+0.70710678f)*23169.767f)+0.5f;
         quantized_axes[i] &= 0x7FFF;
     }
@@ -1047,7 +921,7 @@ void quantize_quaternion(uint16_t *out, float *in)
     out[2] = (max_axis_sign << 15)|quantized_axes[2];
 }
 
-void add_anim_keyframe(model64_anim_t *anim, ordered_keyframe_array_t *dst, gltf_anim_channel_t *src_channel, size_t index, size_t track)
+void add_anim_keyframe(mgfx_animation_t *anim, ordered_keyframe_array_t *dst, gltf_anim_channel_t *src_channel, size_t index, size_t track)
 {
     dst->count++;
     dst->data = realloc(dst->data, dst->count*sizeof(ordered_keyframe_t));
@@ -1095,24 +969,24 @@ int compare_anim_keyframe(const void *a, const void *b)
     }
 }
 
-void sort_anim_keyframes(model64_anim_t *anim, ordered_keyframe_array_t *keyframes)
+void sort_anim_keyframes(mgfx_animation_t *anim, ordered_keyframe_array_t *keyframes)
 {
     qsort(keyframes->data, keyframes->count, sizeof(ordered_keyframe_t), compare_anim_keyframe);
-    anim->keyframes = calloc(keyframes->count, sizeof(model64_keyframe_t));
-    anim->num_keyframes = keyframes->count;
-    for(size_t i=0; i<keyframes->count; i++) {
+    anim->keyframes = calloc(keyframes->count, sizeof(mgfx_keyframe_t));
+    anim->keyframes_count = keyframes->count;
+    for(size_t i = 0; i < keyframes->count; i++) {
         anim->keyframes[i] = keyframes->data[i].keyframe;
     }
 }
 
-void anim_build_keyframes(cgltf_data *data, gltf_anim_channel_t *channels, size_t num_channels, model64_anim_t *out_anim)
+void anim_build_keyframes(cgltf_data *data, gltf_anim_channel_t *channels, size_t num_channels, mgfx_animation_t *out_anim)
 {
     uint32_t num_tracks = 0;
     ordered_keyframe_array_t keyframes = {0};
-    for(size_t i=0; i<num_channels; i++) {
+    for(size_t i = 0; i < num_channels; i++) {
         if(!gltf_channel_can_remove(data, &channels[i])) {
             add_anim_keyframe(out_anim, &keyframes, &channels[i], 0, num_tracks);
-            for(size_t j=0; j<channels[i].samples.num_keyframes; j++) {
+            for(size_t j = 0; j < channels[i].samples.num_keyframes; j++) {
                 add_anim_keyframe(out_anim, &keyframes, &channels[i], j, num_tracks);
             }
             add_anim_keyframe(out_anim, &keyframes, &channels[i], channels[i].samples.num_keyframes-1, num_tracks);
@@ -1136,7 +1010,7 @@ int cmp_anim_channel_node(const void *a, const void *b)
     }
 }
 
-int convert_animation(cgltf_data *data, cgltf_animation *in_anim, model64_anim_t *out_anim)
+int convert_animation(cgltf_data *data, cgltf_animation *in_anim, mgfx_animation_t *out_anim)
 {
     gltf_anim_channel_t *channels = calloc(in_anim->channels_count, sizeof(gltf_anim_channel_t));
     float max_time = 0;
@@ -1146,7 +1020,7 @@ int convert_animation(cgltf_data *data, cgltf_animation *in_anim, model64_anim_t
     if(flag_verbose) {
         printf("Reading animation channels\n");
     }
-    for(size_t i=0; i<in_anim->channels_count; i++) {
+    for(size_t i = 0; i < in_anim->channels_count; i++) {
         if(read_anim_channel(data, &in_anim->channels[i], &channels[i]) != 0) {
             fprintf(stderr, "Error: failed converting animation channel %zd\n", i);
             goto error;
@@ -1160,9 +1034,9 @@ int convert_animation(cgltf_data *data, cgltf_animation *in_anim, model64_anim_t
     out_anim->pos_f2 = -FLT_MAX;
     out_anim->scale_f1 = FLT_MAX;
     out_anim->scale_f2 = -FLT_MAX;
-    for(uint32_t i=0; i<in_anim->channels_count; i++) {
+    for(uint32_t i = 0; i < in_anim->channels_count; i++) {
         if(channels[i].target_path == cgltf_animation_path_type_translation) {
-            for(size_t j=0; j<3; j++) {
+            for(size_t j = 0; j < 3; j++) {
                 if(channels[i].output_min[j] < out_anim->pos_f1) {
                     out_anim->pos_f1 = channels[i].output_min[j];
                 }
@@ -1171,7 +1045,7 @@ int convert_animation(cgltf_data *data, cgltf_animation *in_anim, model64_anim_t
                 }
             }
         } else if(channels[i].target_path == cgltf_animation_path_type_scale) {
-            for(size_t j=0; j<3; j++) {
+            for(size_t j = 0; j < 3; j++) {
                 if(channels[i].output_min[j] < out_anim->scale_f1) {
                     out_anim->scale_f1 = channels[i].output_min[j];
                 }
@@ -1182,7 +1056,7 @@ int convert_animation(cgltf_data *data, cgltf_animation *in_anim, model64_anim_t
         }
     }
     out_anim->duration = max_time;
-    for(size_t i=0; i<in_anim->channels_count; i++) {
+    for(size_t i = 0; i < in_anim->channels_count; i++) {
         if(flag_verbose) {
             printf("Sampling animation channel %zd\n", i);
         }
@@ -1208,18 +1082,18 @@ int convert_animation(cgltf_data *data, cgltf_animation *in_anim, model64_anim_t
     return 1;
 }
 
-uint32_t get_anim_max_tracks(model64_data_t *model)
+uint32_t get_anim_max_tracks(mgfx_model_t *model)
 {
     uint32_t num_tracks = 0;
-    for(uint32_t i=0; i<model->num_anims; i++) {
-        if(model->anims[i].num_tracks >= num_tracks) {
-            num_tracks = model->anims[i].num_tracks;
+    for(uint32_t i = 0; i < model->animations_count; i++) {
+        if(model->animations[i].tracks_count >= num_tracks) {
+            num_tracks = model->animations[i].tracks_count;
         }
     }
     return num_tracks;
 }
 
-int convert_materials(const char *infn, const char *outfn, model64_data_t *model)
+int convert_materials(const char *infn, const char *outfn, mgfx_model_t *model)
 {
     const char *in_dir = dirname(infn);
     const char *out_dir = dirname(outfn);
@@ -1310,7 +1184,7 @@ int convert(const char *infn, const char *outfn)
 
     cgltf_load_buffers(&options, data, infn);
 
-    model64_data_t *model = model64_alloc();
+    mgfx_model_t *model = mgfx_alloc();
 
     if (data->meshes_count <= 0) {
         fprintf(stderr, "Error: input file contains no meshes\n");
@@ -1322,11 +1196,11 @@ int convert(const char *infn, const char *outfn)
         .verbose = flag_verbose,
         // TODO: add CLI flag for strict mode
         .strict = false,
-        .position_scale = 1<<GLP_VTX_POS_SHIFT,
-        .texcoord_scale = 1<<GLP_VTX_TEX_SHIFT,
+        .position_scale = POS_SCALE, // TODO: make this configurable
+        .texcoord_scale = 1<<MGFX_VTX_TEX_SHIFT,
     };
 
-    model->num_meshes = data->meshes_count;
+    model->meshes_count = data->meshes_count;
     model->meshes = calloc(data->meshes_count, sizeof(mgfx_mesh_t));
     for (size_t i = 0; i < data->meshes_count; i++)
     {
@@ -1348,10 +1222,10 @@ int convert(const char *infn, const char *outfn)
         }
     }
     // Convert skins
-    model->num_skins = data->skins_count;
-    if(model->num_skins != 0) {
-        model->skins = calloc(data->skins_count, sizeof(model64_skin_t));
-        for(size_t i=0; i<data->skins_count; i++) {
+    model->skins_count = data->skins_count;
+    if(model->skins_count != 0) {
+        model->skins = calloc(data->skins_count, sizeof(mgfx_skin_t));
+        for(size_t i = 0; i < data->skins_count; i++) {
             if(data->skins[i].joints_count == 0) {
                 continue;
             }
@@ -1373,14 +1247,14 @@ int convert(const char *infn, const char *outfn)
         }
     }
     // Convert nodes
-    model->num_nodes = data->nodes_count;
+    model->nodes_count = data->nodes_count;
     // Add extra node if scene has multiple root nodes
     if(data->scene->nodes_count > 1) {
-        model->num_nodes++;
+        model->nodes_count++;
     }
-    if(model->num_nodes != 0) {
-        model->nodes = calloc(model->num_nodes, sizeof(model64_node_t));
-        for(size_t i=0; i<data->nodes_count; i++) {
+    if(model->nodes_count != 0) {
+        model->nodes = calloc(model->nodes_count, sizeof(mgfx_node_t));
+        for(size_t i = 0; i < data->nodes_count; i++) {
             if (flag_verbose) {
                 if (data->nodes[i].name != NULL) {
                     printf("Converting node %s\n", data->nodes[i].name);
@@ -1395,10 +1269,10 @@ int convert(const char *infn, const char *outfn)
         }
         convert_root_node(data->scene, data, model);
     }
-    model->num_anims = data->animations_count;
-    if(model->num_anims != 0) {
-        model->anims = calloc(model->num_anims, sizeof(model64_anim_t));
-        for(size_t i=0; i<data->animations_count; i++) {
+    model->animations_count = data->animations_count;
+    if(model->animations_count != 0) {
+        model->animations = calloc(model->animations_count, sizeof(mgfx_animation_t));
+        for(size_t i = 0; i < data->animations_count; i++) {
             if (flag_verbose) {
                 if (data->animations[i].name != NULL) {
                     printf("Converting animation %s\n", data->animations[i].name);
@@ -1406,7 +1280,7 @@ int convert(const char *infn, const char *outfn)
                     printf("Converting animation %zd\n", i);
                 }
             }
-            if(convert_animation(data, &data->animations[i], &model->anims[i]) != 0) {
+            if(convert_animation(data, &data->animations[i], &model->animations[i]) != 0) {
                 if (data->animations[i].name != NULL) {
                     fprintf(stderr, "Error: failed converting animation %s\n", data->animations[i].name);
                 } else {
@@ -1415,15 +1289,15 @@ int convert(const char *infn, const char *outfn)
                 goto error;
             }
         }
-        model->max_tracks = get_anim_max_tracks(model);
+        //model->max_tracks = get_anim_max_tracks(model);
     }
 
     if (convert_materials(infn, outfn, model)) {
         goto error;
     }
-    model->num_materials = data->materials_count;
-    if (model->num_materials != 0) {
-        model->materials = calloc(model->num_materials, sizeof(char*));
+    model->materials_count = data->materials_count;
+    if (model->materials_count != 0) {
+        model->materials = calloc(model->materials_count, sizeof(char*));
         for (size_t i = 0; i < data->materials_count; i++)
         {
             model->materials[i] = strdup(data->materials[i].name);
@@ -1437,7 +1311,7 @@ int convert(const char *infn, const char *outfn)
         goto error;
     }
     FILE *anim_out = NULL;
-    if(flag_anim_stream && model->num_anims > 0) {
+    if(flag_anim_stream && model->animations_count > 0) {
         char *animfn = NULL;
         asprintf(&animfn, "%s.anim", outfn);
         anim_out = fopen(animfn, "wb");
@@ -1447,15 +1321,15 @@ int convert(const char *infn, const char *outfn)
         }
         free(animfn);
     }
-    model64_write(model, out, anim_out);
+    mgfx_write(model, out, anim_out);
     fclose(out);
 
-    model64_free(model);
+    mgfx_free(model);
     cgltf_free(data);
     return 0;
 
 error:
-    model64_free(model);
+    mgfx_free(model);
     cgltf_free(data);
     return 1;
 }
@@ -1524,7 +1398,7 @@ int main(int argc, char *argv[])
         char* ext = strrchr(basename_noext, '.');
         if (ext) *ext = '\0';
 
-        asprintf(&outfn, "%s/%s.model64", outdir, basename_noext);
+        asprintf(&outfn, "%s/%s.mgfx", outdir, basename_noext);
         if (flag_verbose)
             printf("Converting: %s -> %s\n",
                 infn, outfn);

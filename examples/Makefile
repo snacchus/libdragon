@@ -19,6 +19,7 @@ EXAMPLES += loadspritefromsd
 EXAMPLES += lossysprite
 EXAMPLES += meshviewer
 EXAMPLES += mgdemo
+EXAMPLES += mgfxmodeltest
 EXAMPLES += mghello
 EXAMPLES += micro-ui
 EXAMPLES += mixertest

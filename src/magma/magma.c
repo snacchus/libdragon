@@ -340,7 +340,7 @@ void mg_close(void)
     is_initialized = false;
 }
 
-static void check_shader_binary_compatibility(rsp_ucode_t *shader_ucode)
+static void check_shader_binary_compatibility(const rsp_ucode_t *shader_ucode)
 {
     // FIXME: This currently doesn't work because .bss addresses can vary in shaders.
     //        The core problem is that in shaders, uniforms rarely take up exactly the maximum allowed amount of memory,
@@ -349,6 +349,76 @@ static void check_shader_binary_compatibility(rsp_ucode_t *shader_ucode)
     assertf(memcmp(shader_ucode->code, rsp_magma.code, RSP_MAGMA__MG_OVERLAY - RSP_MAGMA__start) == 0, "Common code of shader %s does not match!", shader_ucode->name);
     assertf(memcmp(shader_ucode->data, rsp_magma.data, RSP_MAGMA__MG_VTX_SHADER_UNIFORMS - RSP_MAGMA__data_start) == 0, "Common data of shader %s does not match!", shader_ucode->name);
 #endif
+}
+
+static const mg_meta_header_t *get_meta_header(const rsp_ucode_t *shader_ucode)
+{
+    check_shader_binary_compatibility(shader_ucode);
+    return (mg_meta_header_t*)shader_ucode->meta;
+}
+
+static const mg_meta_uniform_t *get_meta_uniforms(const mg_meta_header_t *meta_header)
+{
+    return (mg_meta_uniform_t*)((uint8_t*)meta_header + meta_header->uniforms_offset);
+}
+
+static const mg_meta_attribute_t *get_meta_attributes(const mg_meta_header_t *meta_header)
+{
+    return (mg_meta_attribute_t*)((uint8_t*)meta_header + meta_header->attributes_offset);
+}
+
+static void extract_uniforms(mg_uniform_t *uniforms, const mg_meta_header_t *meta_header)
+{
+    const mg_meta_uniform_t *meta_uniforms = get_meta_uniforms(meta_header);
+
+    for (size_t i = 0; i < meta_header->uniform_count; i++) {
+        uniforms[i].binding = meta_uniforms[i].binding;
+        uniforms[i].offset = meta_uniforms[i].start;
+        uniforms[i].size = meta_uniforms[i].end - meta_uniforms[i].start;
+    }
+}
+
+static void extract_vertex_inputs(mg_vertex_input_t *vertex_inputs, const mg_meta_header_t *meta_header)
+{
+    const mg_meta_attribute_t *meta_attributes = get_meta_attributes(meta_header);
+
+    for (size_t i = 0; i < meta_header->attribute_count; i++) {
+        vertex_inputs[i].number = meta_attributes[i].input;
+        vertex_inputs[i].is_optional = meta_attributes[i].is_optional != 0;
+    }
+}
+
+mg_shader_metadata_t *mg_shader_metadata_extract(const rsp_ucode_t *shader_ucode)
+{
+    const mg_meta_header_t *meta_header = get_meta_header(shader_ucode);
+
+    uint32_t metadata_size = sizeof(mg_shader_metadata_t) + sizeof(mg_uniform_t) * meta_header->uniform_count + sizeof(mg_vertex_input_t) * meta_header->attribute_count;
+    mg_shader_metadata_t *metadata = malloc(metadata_size);
+
+    metadata->uniform_count = meta_header->uniform_count;
+    metadata->uniforms = (mg_uniform_t*)(metadata + 1);
+    extract_uniforms(metadata->uniforms, meta_header);
+
+    metadata->input_count = meta_header->attribute_count;
+    metadata->inputs = (mg_vertex_input_t*)(metadata->uniforms + metadata->uniform_count);
+    extract_vertex_inputs(metadata->inputs, meta_header);
+
+    return metadata;
+}
+
+void mg_shader_metadata_free(mg_shader_metadata_t *metadata)
+{
+    free(metadata);
+}
+
+mg_uniform_t *mg_shader_metadata_find_uniform(mg_shader_metadata_t *metadata, uint32_t binding)
+{
+    for (size_t i = 0; i < metadata->uniform_count; i++)
+    {
+        if (metadata->uniforms[i].binding == binding)
+            return &metadata->uniforms[i];
+    }
+    return NULL;
 }
 
 static const mg_meta_attribute_t *find_meta_attribute_by_input(const mg_meta_attribute_t *attributes, uint32_t attribute_count, uint32_t input)
@@ -431,7 +501,7 @@ static void patch_vertex_attribute_loader(void *shader_code, uint32_t loader_off
 static void patch_shader_with_vertex_layout(void *shader_code, const mg_meta_header_t *meta_header, const mg_vertex_layout_t *parms)
 {
     // Check that all attributes in the configuration are valid
-    const mg_meta_attribute_t *attributes = (const mg_meta_attribute_t*)((uint8_t*)meta_header + meta_header->attributes_offset);
+    const mg_meta_attribute_t *attributes = get_meta_attributes(meta_header);
     for (size_t i = 0; i < parms->attribute_count; i++)
     {
         const mg_meta_attribute_t *meta_attribute = find_meta_attribute_by_input(attributes, meta_header->attribute_count, parms->attributes[i].input);
@@ -460,27 +530,20 @@ static void patch_shader_with_vertex_layout(void *shader_code, const mg_meta_hea
     }
 }
 
-static void extract_pipeline_uniforms(mg_pipeline_t *pipeline, mg_meta_header_t *meta_header)
+static void extract_pipeline_uniforms(mg_pipeline_t *pipeline, const mg_meta_header_t *meta_header)
 {
-    const mg_meta_uniform_t *uniforms = (const mg_meta_uniform_t*)((uint8_t*)meta_header + meta_header->uniforms_offset);
-
     pipeline->uniform_count = meta_header->uniform_count;
 
     if (pipeline->uniform_count > 0) {
         pipeline->uniforms = calloc(pipeline->uniform_count, sizeof(mg_uniform_t));
         
-        for (size_t i = 0; i < pipeline->uniform_count; i++)
-        {
-            pipeline->uniforms[i].binding = uniforms[i].binding;
-            pipeline->uniforms[i].offset = uniforms[i].start;
-            pipeline->uniforms[i].size = uniforms[i].end - uniforms[i].start;
-        }
+        extract_uniforms(pipeline->uniforms, meta_header);
     }
 }
 
 mg_pipeline_t *mg_pipeline_create(const mg_pipeline_parms_t *parms)
 {
-    check_shader_binary_compatibility(parms->vertex_shader_ucode);
+    const mg_meta_header_t *meta_header = get_meta_header(parms->vertex_shader_ucode);
 
     mg_pipeline_t *pipeline = malloc(sizeof(mg_pipeline_t));
 
@@ -492,8 +555,6 @@ mg_pipeline_t *mg_pipeline_create(const mg_pipeline_parms_t *parms)
     // This is cached memory so copying and patching are faster
     void *code_copy = memalign(16, ROUND_UP(pipeline->shader_code_size, 16));
     memcpy(code_copy, pipeline->shader_code, pipeline->shader_code_size);
-
-    mg_meta_header_t *meta_header = (mg_meta_header_t*)parms->vertex_shader_ucode->meta;
 
     // Patch shader ucode according to configured vertex layout
     patch_shader_with_vertex_layout(code_copy, meta_header, &parms->vertex_layout);

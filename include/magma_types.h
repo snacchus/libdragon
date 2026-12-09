@@ -125,6 +125,20 @@ typedef struct
     uint32_t size;      ///< The uniform's size in bytes.
 } mg_uniform_t;
 
+typedef struct
+{
+    uint32_t number;
+    bool is_optional;
+} mg_vertex_input_t;
+
+typedef struct
+{
+    uint32_t uniform_count;
+    mg_uniform_t *uniforms;
+    uint32_t input_count;
+    mg_vertex_input_t *inputs;
+} mg_shader_metadata_t;
+
 /**
  * @brief The set of bit flags that can be passed to #mg_set_geometry_flags.
  * 

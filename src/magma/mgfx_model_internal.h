@@ -14,6 +14,8 @@
 
 #define MGFX_NODE_FLAG_MTX_DIRTY        (1<<0)
 
+#define MGFX_INDEX_MISSING  -1
+
 typedef struct rspq_block_s rspq_block_t;
 
 typedef struct mgfx_submesh_s
@@ -51,23 +53,7 @@ typedef struct mgfx_node_data_s {
     mgfx_transform_t transform;
 } mgfx_node_data_t;
 
-typedef struct mgfx_submesh_state_s {
-    rspq_block_t *block;
-    mg_pipeline_t *pipeline;
-} mgfx_submesh_state_t;
-
-typedef struct mgfx_mesh_state_s {
-    mgfx_submesh_state_t *submeshes;
-} mgfx_mesh_state_t;
-
-typedef struct mgfx_material_state_s {
-    rdpq_mat_t *rdpq_mat;
-} mgfx_material_state_t;
-
-typedef struct mgfx_model_state_s {
-    mgfx_mesh_state_t *meshes;
-    mgfx_material_state_t *materials;
-} mgfx_model_state_t;
+typedef struct mgfx_model_state_s mgfx_model_state_t;
 
 typedef struct mgfx_model_s {
     uint8_t id[MGFX_MODEL_ID_LEN];
@@ -81,6 +67,7 @@ typedef struct mgfx_model_s {
     uint32_t materials_count;
     char **materials;
     rdpq_matdb_t *matdb;
+    uint32_t matdb_size;
     uint32_t animations_count;
     mgfx_animation_t *animations;
     uint32_t skins_count;
@@ -91,7 +78,7 @@ typedef struct mgfx_model_s {
 
 typedef struct mgfx_skin_s {
     uint32_t joints_count;
-    uint32_t joint_indices;
+    uint32_t *joint_indices;
 } mgfx_skin_t;
 
 /** @brief A keyframe of an animation */

@@ -13,12 +13,44 @@ typedef struct mgfx_registry_s {
     hashtable_t pipelines;
 } mgfx_registry_t;
 
+typedef struct mgfx_submesh_state_s {
+    rspq_block_t *block;
+    mg_pipeline_t *pipeline;
+} mgfx_submesh_state_t;
+
+typedef struct mgfx_mesh_state_s {
+    mgfx_submesh_state_t *submeshes;
+} mgfx_mesh_state_t;
+
+typedef struct mgfx_material_state_s {
+    rdpq_mat_t *rdpq_mat;
+    mg_geometry_flags_t geom_flags;
+    mgfx_texturing_t *texturing;
+} mgfx_material_state_t;
+
+typedef struct mgfx_model_state_s {
+    mgfx_mesh_state_t *meshes;
+    mgfx_material_state_t *materials;
+} mgfx_model_state_t;
+
 typedef uint32_t pipeline_key;
 
 static mgfx_registry_t global_registry;
+static mg_uniform_t texturing_uniform = {0};
 
 #define PTR_DECODE(model, ptr)    ((void*)(((uint8_t*)(model)) + (uint32_t)(ptr)))
 #define PTR_ENCODE(model, ptr)    ((void*)(((uint8_t*)(ptr)) - (uint32_t)(model)))
+
+static const mg_uniform_t *get_texturing_uniform()
+{
+    if (texturing_uniform.size == 0) {
+        mg_shader_metadata_t *metadata = mg_shader_metadata_extract(mgfx_get_shader_ucode(0));
+        texturing_uniform = *mg_shader_metadata_find_uniform(metadata, MGFX_BINDING_TEXTURING);
+        mg_shader_metadata_free(metadata);
+    }
+
+    return &texturing_uniform;
+}
 
 static void load_meshes(mgfx_model_t *model)
 {
@@ -137,6 +169,8 @@ static void free_state(mgfx_model_state_t *state, mgfx_model_t *model)
     for (size_t i = 0; i < model->materials_count; i++) {
         if (state->materials[i].rdpq_mat)
             rdpq_mat_free(state->materials[i].rdpq_mat);
+
+        free_uncached(state->materials[i].texturing);
     }
     for (size_t i = 0; i < model->meshes_count; i++) {
         for (size_t j = 0; j < model->meshes[i].submesh_count; j++) {
@@ -299,6 +333,17 @@ static void init_mesh_state(mgfx_mesh_state_t *mesh_state, mgfx_submesh_state_t 
     }
 }
 
+static void init_material_state(mgfx_material_state_t *material_state, const char *material_name, rdpq_matdb_t *matdb)
+{
+    material_state->rdpq_mat = rdpq_matdb_load(matdb, material_name);
+    material_state->geom_flags = MG_GEOMETRY_FLAGS_SHADE_ENABLED | MG_GEOMETRY_FLAGS_Z_ENABLED;
+    material_state->texturing = malloc_uncached(sizeof(mgfx_texturing_t));
+    mgfx_get_texturing(material_state->texturing, &(mgfx_texturing_parms_t) {
+        .offset = {0, 0},
+        .scale = {1, 1}
+    });
+}
+
 static mgfx_model_state_t *create_model_state(mgfx_model_t *model)
 {
     size_t state_size = get_model_state_size(model);
@@ -310,7 +355,16 @@ static mgfx_model_state_t *create_model_state(mgfx_model_t *model)
         init_mesh_state(&state->meshes[i], next_submesh_ptr, &model->meshes[i]);
         next_submesh_ptr += model->meshes[i].submesh_count;
     }
+    for (size_t i = 0; i < model->materials_count; i++) {
+        init_material_state(&state->materials[i], model->materials[i], model->matdb);
+    }
+    
     return state;
+}
+
+static void mark_matrix_dirty(mgfx_node_t *node)
+{
+    node->flags |= MGFX_NODE_FLAG_MTX_DIRTY;
 }
 
 mgfx_instance_t *mgfx_model_instantiate(mgfx_model_t *model, mgfx_instance_config_t *config)
@@ -327,6 +381,8 @@ mgfx_instance_t *mgfx_model_instantiate(mgfx_model_t *model, mgfx_instance_confi
         node->data = &model->nodes[i];
         node->instance = instance;
         memcpy(&node->transform, &node->data->transform, sizeof(mgfx_transform_t));
+        node->matrix = malloc_uncached(sizeof(mg_matrix_t));
+        mark_matrix_dirty(node);
     }
 
     if (model->state == NULL) {
@@ -401,14 +457,21 @@ static void update_matrices(mgfx_instance_t *instance)
 static void material_begin(mgfx_material_state_t *material)
 {
     // TODO: block?
-    rdpq_mat_draw_begin(material->rdpq_mat);
+    if (material->rdpq_mat != NULL)
+        rdpq_mat_draw_begin(material->rdpq_mat);
 
-    // TODO: custom properties
+    mg_set_geometry_flags(material->geom_flags);
+    mg_uniform_load(get_texturing_uniform(), material->texturing);
+
+    mg_draw_begin();
 }
 
 static void material_end(mgfx_material_state_t *material)
 {
-    rdpq_mat_draw_end(material->rdpq_mat);
+    mg_draw_end();
+
+    if (material->rdpq_mat != NULL)
+        rdpq_mat_draw_end(material->rdpq_mat);
 }
 
 static void draw_mesh(mgfx_mesh_t *mesh, mgfx_mesh_state_t *mesh_state, int material_filter, mgfx_model_state_t *model_state)
@@ -427,6 +490,7 @@ static void draw_mesh(mgfx_mesh_t *mesh, mgfx_mesh_state_t *mesh_state, int mate
 
         // TODO: track active pipeline
         mg_pipeline_bind(mesh_state->submeshes[i].pipeline);
+        mg_bind_vertex_buffer(submesh->vertices);
         rspq_block_run(mesh_state->submeshes[i].block);
 
         if (material_filter < 0 && material_index >= 0) {
@@ -495,11 +559,6 @@ mgfx_node_t *mgfx_node_get_child(mgfx_node_t *node, uint32_t index)
     assertf(index < children_count, "Child index %ld is out of range: node has %ld children", index, children_count);
     uint32_t child_index = node->data->children_indices[index];
     return &node->instance->nodes[child_index];
-}
-
-static void mark_matrix_dirty(mgfx_node_t *node)
-{
-    node->flags |= MGFX_NODE_FLAG_MTX_DIRTY;
 }
 
 const fm_vec3_t *mgfx_node_get_pos(mgfx_node_t *node)

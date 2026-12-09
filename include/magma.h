@@ -174,6 +174,15 @@ void mg_init(void);
 LIBDRAGON_PREVIEW_API
 void mg_close(void);
 
+LIBDRAGON_PREVIEW_API
+mg_shader_metadata_t *mg_shader_metadata_extract(const rsp_ucode_t *shader_ucode);
+
+LIBDRAGON_PREVIEW_API
+void mg_shader_metadata_free(mg_shader_metadata_t *metadata);
+
+LIBDRAGON_PREVIEW_API
+mg_uniform_t *mg_shader_metadata_find_uniform(mg_shader_metadata_t *metadata, uint32_t binding);
+
 /**
  * @brief Creates a new pipeline from a vertex shader and vertex layout.
  * @preview

@@ -1,9 +1,9 @@
 /**
- * @file model64_catmull.h
+ * @file catmull.h
  * @author gamemasterplc <gamemasterplc@gmail.com>
  */
-#ifndef __LIBDRAGON_MODEL64_CATMULL_H
-#define __LIBDRAGON_MODEL64_CATMULL_H
+#ifndef __LIBDRAGON_CATMULL_H
+#define __LIBDRAGON_CATMULL_H
 
 static float catmull_calc(float p1, float p2, float p3, float p4, float t)
 {

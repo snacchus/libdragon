@@ -118,7 +118,6 @@ static scene_raw_data *scene_uniform_buffer[FB_COUNT];
 static const mg_uniform_t *fog_uniform;
 static const mg_uniform_t *lighting_uniform;
 static const mg_uniform_t *texturing_uniform;
-static const mg_uniform_t *matrices_uniform;
 
 static uint32_t pipelines_count = 0;
 static pipeline_data pipelines[MAX_PIPELINE_COUNT];
@@ -288,7 +287,6 @@ void init()
     fog_uniform = mg_pipeline_get_uniform(pipeline, MGFX_BINDING_FOG);
     lighting_uniform = mg_pipeline_get_uniform(pipeline, MGFX_BINDING_LIGHTING);
     texturing_uniform = mg_pipeline_get_uniform(pipeline, MGFX_BINDING_TEXTURING);
-    matrices_uniform = mg_pipeline_get_uniform(pipeline, MGFX_BINDING_MATRICES);
 
     // Initialize draw calls.
     draw_calls = calloc(MAX_DRAW_CALL_COUNT, sizeof(draw_call));

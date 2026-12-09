@@ -21,7 +21,7 @@
 #include "utils.h"
 #include "sprite.h"
 
-#include "model64_catmull.h"
+#include "catmull.h"
 
 static void init_submesh(submesh_state_t *submesh_state, const mgfx_submesh_t *submesh)
 {
