@@ -12,7 +12,8 @@
 #define MGFX_ANIM_COMPONENT_ROT     1
 #define MGFX_ANIM_COMPONENT_SCALE   2
 
-#define MGFX_NODE_FLAG_MTX_DIRTY        (1<<0)
+#define MGFX_MAX_BUFFER_COUNT       8
+#define MGFX_ALL_MTX_DIRTY_FLAGS    ((1<<MGFX_MAX_BUFFER_COUNT)-1)
 
 #define MGFX_INDEX_MISSING  -1
 
@@ -130,13 +131,14 @@ typedef struct mgfx_node_s {
     mgfx_instance_t *instance;
     mgfx_transform_t transform;
     uint32_t flags;
-    mg_matrix_t *matrix;
+    mg_matrix_t *rsp_matrices;
 } mgfx_node_t;
 
 typedef struct mgfx_instance_s {
     mgfx_model_t *model;
     mgfx_node_t *nodes;
     uint32_t buffer_count;
+    uint32_t current_buffer;
 } mgfx_instance_t;
 
 #endif

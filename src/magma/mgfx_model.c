@@ -273,6 +273,8 @@ void mgfx_model_free(mgfx_model_t *model)
 
 static uint32_t get_buffer_count(mgfx_instance_config_t *config)
 {
+    assertf(config->buffer_count <= MGFX_MAX_BUFFER_COUNT, "Cannot instantiate model with %ld buffers (max %d)!", config->buffer_count, MGFX_MAX_BUFFER_COUNT);
+
     return config->buffer_count > 0 ? config->buffer_count : 1;
 }
 
@@ -425,7 +427,7 @@ static mgfx_model_state_t *create_model_state(mgfx_model_t *model)
 
 static void mark_matrix_dirty(mgfx_node_t *node)
 {
-    node->flags |= MGFX_NODE_FLAG_MTX_DIRTY;
+    node->flags |= MGFX_ALL_MTX_DIRTY_FLAGS;
 }
 
 mgfx_instance_t *mgfx_model_instantiate(mgfx_model_t *model, mgfx_instance_config_t *config)
@@ -442,7 +444,7 @@ mgfx_instance_t *mgfx_model_instantiate(mgfx_model_t *model, mgfx_instance_confi
         node->data = &model->nodes[i];
         node->instance = instance;
         memcpy(&node->transform, &node->data->transform, sizeof(mgfx_transform_t));
-        node->matrix = malloc_uncached(sizeof(mg_matrix_t));
+        node->rsp_matrices = malloc_uncached(sizeof(mg_matrix_t) * instance->buffer_count);
         mark_matrix_dirty(node);
     }
 
@@ -455,8 +457,8 @@ mgfx_instance_t *mgfx_model_instantiate(mgfx_model_t *model, mgfx_instance_confi
 
 static void free_node(mgfx_node_t *node)
 {
-    if (node->matrix) {
-        free_uncached(node->matrix);
+    if (node->rsp_matrices) {
+        free_uncached(node->rsp_matrices);
     }
 }
 
@@ -490,21 +492,26 @@ mgfx_node_t *mgfx_instance_find_node(mgfx_instance_t *instance, const char *name
     return NULL;
 }
 
+static mg_matrix_t *get_current_rsp_matrix(mgfx_node_t *node)
+{
+    return node->rsp_matrices + node->instance->current_buffer;
+}
+
 static void update_node_matrix(mgfx_node_t *node)
 {
-    if ((node->flags & MGFX_NODE_FLAG_MTX_DIRTY) == 0)
-        return;
+    uint32_t dirty_flag = 1 << node->instance->current_buffer;
+
+    if ((node->flags & dirty_flag) == 0) return;
 
     fm_mat4_t matrix;
-    
     fm_mat4_from_srt(&matrix, 
         &node->transform.scale, 
         &node->transform.rotation, 
         &node->transform.position);
     
-    mg_matrix_convert(node->matrix, &matrix);
-    
-    node->flags &= ~MGFX_NODE_FLAG_MTX_DIRTY;
+    mg_matrix_convert(get_current_rsp_matrix(node), &matrix);
+
+    node->flags &= ~dirty_flag;
 }
 
 static void update_matrices(mgfx_instance_t *instance)
@@ -513,6 +520,8 @@ static void update_matrices(mgfx_instance_t *instance)
         mgfx_node_t *node = &instance->nodes[i];
         update_node_matrix(node);
     }
+
+    instance->current_buffer = (instance->current_buffer + 1) % instance->buffer_count;
 }
 
 static void material_begin(mgfx_material_state_t *material)
@@ -575,8 +584,7 @@ static void draw_node(mgfx_node_t *node, int material_filter)
 
 static void draw_node_tree(mgfx_node_t *node, int material_filter)
 {
-    // TODO: multiple buffers?
-    mg_matrix_push_multiply(node->matrix);
+    mg_matrix_push_multiply(get_current_rsp_matrix(node));
 
     draw_node(node, material_filter);
 
