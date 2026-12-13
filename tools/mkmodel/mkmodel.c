@@ -28,7 +28,7 @@
 
 
 #define CGLTF_IMPLEMENTATION
-#include "../common/convert_mesh.h"
+#include "convert_mesh.h"
 
 #define ANIM_MAX_FPS 60.0f
 

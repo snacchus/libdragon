@@ -4,9 +4,9 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "utils.h"
+#include "../common/utils.h"
+#include "../common/cgltf.h"
 #include "meshoptimizer/meshoptimizer.h"
-#include "cgltf.h"
 
 #include "../../src/magma/mgfx_model_internal.h"
 #include "../../include/mgfx_constants.h"
