@@ -186,13 +186,14 @@ void mgfx_write_meshes(mgfx_model_t *model, FILE *out)
 {
     walign(out, 4);
     placeholder_set(out, "meshes");
-    for(uint32_t i = 0; i < model->meshes_count; i++) {
+    for (uint32_t i = 0; i < model->meshes_count; i++) {
         mgfx_mesh_t *mesh = &model->meshes[i];
+        w32_placeholderf(out, "mesh_name%d", i);
         w32(out, mesh->submesh_count);
         w32_placeholderf(out, "submeshes%d", i);
     }
 
-    for(uint32_t i = 0; i < model->meshes_count; i++) {
+    for (uint32_t i = 0; i < model->meshes_count; i++) {
         mgfx_mesh_t *mesh = &model->meshes[i];
         placeholder_set(out, "submeshes%d", i);
         for(uint32_t j = 0; j < mesh->submesh_count; j++) {
@@ -222,7 +223,7 @@ void mgfx_write_meshes(mgfx_model_t *model, FILE *out)
         }
     }
 
-    for(uint32_t i = 0; i < model->meshes_count; i++) {
+    for (uint32_t i = 0; i < model->meshes_count; i++) {
         mgfx_mesh_t *mesh = &model->meshes[i];
         for(uint32_t j = 0; j < mesh->submesh_count; j++) {
             mgfx_submesh_t *submesh = &mesh->submeshes[j];
@@ -251,6 +252,14 @@ void mgfx_write_meshes(mgfx_model_t *model, FILE *out)
                 placeholder_set(out, "mtx_indices%d_%d", i, j);
                 fwrite(submesh->mtx_indices, submesh->vertices_count, 1, out);
             }
+        }
+    }
+
+    for (uint32_t i = 0; i < model->meshes_count; i++) {
+        mgfx_mesh_t *mesh = &model->meshes[i];
+        if (mesh->name) {
+            placeholder_set(out, "mesh_name%d", i);
+            fwrite(mesh->name, strlen(mesh->name)+1, 1, out);
         }
     }
 }

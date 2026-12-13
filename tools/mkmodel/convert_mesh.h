@@ -47,6 +47,10 @@ void mesh_free(mgfx_mesh_t *mesh)
         if (submesh->mtx_indices != NULL) free(submesh->mtx_indices);
     }
     free(mesh->submeshes);
+    
+    if (mesh->name) {
+        free(mesh->name);
+    }
 }
 
 mg_primitive_topology_t convert_primitive_topology(cgltf_primitive_type in_type)
@@ -502,6 +506,10 @@ int convert_primitive(const cgltf_data *gltf_data, cgltf_primitive *in_primitive
 
 int convert_mesh(const cgltf_data *gltf_data, const cgltf_mesh *in_mesh, mgfx_mesh_t *out_mesh, const convert_mesh_config *config)
 {
+    if (in_mesh->name && in_mesh->name[0] != '\0') {
+        out_mesh->name = strdup(in_mesh->name);
+    }
+
     out_mesh->submesh_count = in_mesh->primitives_count;
     out_mesh->submeshes = calloc(in_mesh->primitives_count, sizeof(mgfx_submesh_t));
 

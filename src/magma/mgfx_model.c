@@ -58,6 +58,9 @@ static void load_meshes(mgfx_model_t *model)
     model->meshes = PTR_DECODE(model, model->meshes);
     for (size_t i = 0; i < model->meshes_count; i++) {
         mgfx_mesh_t *mesh = &model->meshes[i];
+        if (mesh->name) {
+            mesh->name = PTR_DECODE(model, mesh->name);
+        }
         mesh->submeshes = PTR_DECODE(model, mesh->submeshes);
         for (size_t j = 0; j < mesh->submesh_count; j++) {
             mgfx_submesh_t *submesh = &mesh->submeshes[j];
@@ -198,6 +201,9 @@ static void unload_meshes(mgfx_model_t *model)
             }
         }
         mesh->submeshes = PTR_ENCODE(model, mesh->submeshes);
+        if (mesh->name) {
+            mesh->name = PTR_ENCODE(model, mesh->name);
+        }
     }
     model->meshes = PTR_ENCODE(model, model->meshes);
 }
@@ -365,6 +371,7 @@ static mgfx_texturing_t *get_texturing(rdpq_mat_t *material)
             main_texture->width,
             main_texture->height
         }
+        // TODO: offset for bilinear filtering?
     };
 
     mgfx_texturing_t *texturing = malloc_uncached(sizeof(mgfx_texturing_t));
@@ -645,8 +652,10 @@ mgfx_mesh_t *mgfx_model_get_mesh(mgfx_model_t *model, uint32_t index)
 mgfx_mesh_t *mgfx_model_find_mesh(mgfx_model_t *model, const char *name)
 {
     for (size_t i = 0; i < model->meshes_count; i++) {
-        //mgfx_mesh_t *mesh = &model->meshes[i];
-        // TODO: add name to mgfx_mesh_t
+        mgfx_mesh_t *mesh = &model->meshes[i];
+        if (mesh->name != NULL && strcmp(mesh->name, name) == 0) {
+            return mesh;
+        }
     }
     return NULL;
 }

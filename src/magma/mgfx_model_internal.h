@@ -33,6 +33,7 @@ typedef struct mgfx_submesh_s
 
 typedef struct mgfx_mesh_s
 {
+    char *name;
     uint32_t submesh_count;
     mgfx_submesh_t *submeshes;
 } mgfx_mesh_t;
