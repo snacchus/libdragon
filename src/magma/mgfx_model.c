@@ -9,6 +9,8 @@
 #include "fnv1a.h"
 #include "sprite.h"
 
+typedef uint32_t pipeline_key;
+
 // TODO: better name
 typedef struct mgfx_registry_s {
     hashtable_t pipelines;
@@ -16,6 +18,7 @@ typedef struct mgfx_registry_s {
 
 typedef struct mgfx_submesh_state_s {
     rspq_block_t *block;
+    pipeline_key pipeline_key;
     mg_pipeline_t *pipeline;
 } mgfx_submesh_state_t;
 
@@ -34,7 +37,11 @@ typedef struct mgfx_model_state_s {
     mgfx_mesh_state_t *meshes;
 } mgfx_model_state_t;
 
-typedef uint32_t pipeline_key;
+typedef struct mgfx_drawing_state_s {
+    int material_filter;
+    pipeline_key current_pipeline;
+    int current_material;
+} mgfx_drawing_state_t;
 
 static mgfx_registry_t global_registry;
 static mg_uniform_t texturing_uniform = {0};
@@ -322,17 +329,17 @@ static pipeline_key get_pipeline_key(mgfx_submesh_t *submesh, mgfx_features_t fe
     return key;
 }
 
-static mg_pipeline_t *get_submesh_pipeline(mgfx_submesh_t *submesh, mgfx_features_t features)
+static mg_pipeline_t *get_submesh_pipeline(mgfx_submesh_t *submesh, mgfx_features_t features, pipeline_key *key)
 {
-    pipeline_key key = get_pipeline_key(submesh, features);
+    *key = get_pipeline_key(submesh, features);
 
-    mg_pipeline_t *pipeline = hashtable_lookup(&global_registry.pipelines, key);
+    mg_pipeline_t *pipeline = hashtable_lookup(&global_registry.pipelines, *key);
     if (pipeline == NULL) {
         pipeline = mg_pipeline_create(&(mg_pipeline_parms_t) {
             .vertex_layout = submesh->vertex_layout,
             .vertex_shader_ucode = mgfx_get_shader_ucode(features)
         });
-        hashtable_insert(&global_registry.pipelines, key, pipeline);
+        hashtable_insert(&global_registry.pipelines, *key, pipeline);
     }
 
     return pipeline;
@@ -352,7 +359,7 @@ static void init_mesh_state(mgfx_mesh_state_t *mesh_state, mgfx_submesh_state_t 
             pipeline_features = get_pipeline_features(material);
         }
 
-        submesh_state->pipeline = get_submesh_pipeline(submesh, pipeline_features);
+        submesh_state->pipeline = get_submesh_pipeline(submesh, pipeline_features, &submesh_state->pipeline_key);
 
         rspq_block_begin();
         draw_submesh(submesh);
@@ -546,32 +553,42 @@ static void material_end(mgfx_material_state_t *material)
         rdpq_mat_draw_end(material->rdpq_mat);
 }
 
-static void draw_mesh(mgfx_mesh_t *mesh, mgfx_mesh_state_t *mesh_state, int material_filter, mgfx_model_state_t *model_state)
+static void draw_mesh(mgfx_mesh_t *mesh, mgfx_mesh_state_t *mesh_state, mgfx_drawing_state_t *drawing_state, mgfx_model_state_t *model_state)
 {
     for (size_t i = 0; i < mesh->submesh_count; i++) {
         mgfx_submesh_t *submesh = &mesh->submeshes[i];
         int32_t material_index = submesh->material_index;
-        if (material_filter < 0) {
+        bool is_applying_material = false;
+
+        if (drawing_state->material_filter < 0) {
             if (material_index >= 0) {
-                // TODO track active material
-                material_begin(&model_state->materials[material_index]);
+                if (material_index != drawing_state->current_material) {
+                    material_begin(&model_state->materials[material_index]);
+                    drawing_state->current_material = material_index;
+                    is_applying_material = true;
+                }
             }
-        } else if (material_index != material_filter) {
+        } else if (material_index != drawing_state->material_filter) {
             continue;
         }
 
-        // TODO: track active pipeline
-        mg_pipeline_bind(mesh_state->submeshes[i].pipeline);
-        mg_bind_vertex_buffer(submesh->vertices);
-        rspq_block_run(mesh_state->submeshes[i].block);
+        mgfx_submesh_state_t *submesh_state = &mesh_state->submeshes[i];
 
-        if (material_filter < 0 && material_index >= 0) {
+        if (submesh_state->pipeline_key != drawing_state->current_pipeline) {
+            mg_pipeline_bind(submesh_state->pipeline);
+            drawing_state->current_pipeline = submesh_state->pipeline_key;
+        }
+
+        mg_bind_vertex_buffer(submesh->vertices);
+        rspq_block_run(submesh_state->block);
+
+        if (is_applying_material) {
             material_end(&model_state->materials[material_index]);
         }
     }
 }
 
-static void draw_node(mgfx_node_t *node, int material_filter)
+static void draw_node(mgfx_node_t *node, mgfx_drawing_state_t *drawing_state)
 {
     if (node->data->mesh_index < 0)
         return;
@@ -579,18 +596,18 @@ static void draw_node(mgfx_node_t *node, int material_filter)
     mgfx_mesh_t *mesh = &node->instance->model->meshes[node->data->mesh_index];
     mgfx_mesh_state_t *mesh_state = &node->instance->model->state->meshes[node->data->mesh_index];
 
-    draw_mesh(mesh, mesh_state, material_filter, node->instance->model->state);
+    draw_mesh(mesh, mesh_state, drawing_state, node->instance->model->state);
 }
 
-static void draw_node_tree(mgfx_node_t *node, int material_filter)
+static void draw_node_tree(mgfx_node_t *node, mgfx_drawing_state_t *drawing_state)
 {
     mg_matrix_push_multiply(get_current_rsp_matrix(node));
 
-    draw_node(node, material_filter);
+    draw_node(node, drawing_state);
 
     for (size_t i = 0; i < node->data->children_count; i++) {
         mgfx_node_t *child_node = &node->instance->nodes[node->data->children_indices[i]];
-        draw_node_tree(child_node, material_filter);
+        draw_node_tree(child_node, drawing_state);
     }
 
     // TODO: optimize popping for last child (pop_count)
@@ -599,9 +616,14 @@ static void draw_node_tree(mgfx_node_t *node, int material_filter)
 
 void mgfx_instance_draw(mgfx_instance_t *instance)
 {
+    mgfx_drawing_state_t drawing_state = {
+        .material_filter = -1,
+        .current_material = -1
+    };
+
     update_matrices(instance);
     mgfx_node_t *root_node = &instance->nodes[instance->model->root_node_index];
-    draw_node_tree(root_node, -1);
+    draw_node_tree(root_node, &drawing_state);
 
     // TODO: Alternative code path that sorts by materials first
 }
