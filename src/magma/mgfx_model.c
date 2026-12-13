@@ -30,8 +30,8 @@ typedef struct mgfx_material_state_s {
 } mgfx_material_state_t;
 
 typedef struct mgfx_model_state_s {
-    mgfx_mesh_state_t *meshes;
     mgfx_material_state_t *materials;
+    mgfx_mesh_state_t *meshes;
 } mgfx_model_state_t;
 
 typedef uint32_t pipeline_key;
@@ -170,18 +170,18 @@ mgfx_model_t *mgfx_model_load_buf(void *buf, int sz)
 
 static void free_state(mgfx_model_state_t *state, mgfx_model_t *model)
 {
+    for (size_t i = 0; i < model->meshes_count; i++) {
+        for (size_t j = 0; j < model->meshes[i].submesh_count; j++) {
+            if (state->meshes[i].submeshes[j].block)
+                rspq_block_free(state->meshes[i].submeshes[j].block);
+        }
+    }
     for (size_t i = 0; i < model->materials_count; i++) {
         if (state->materials[i].rdpq_mat)
             rdpq_mat_free(state->materials[i].rdpq_mat);
 
         if (state->materials[i].texturing)
             free_uncached(state->materials[i].texturing);
-    }
-    for (size_t i = 0; i < model->meshes_count; i++) {
-        for (size_t j = 0; j < model->meshes[i].submesh_count; j++) {
-            if (state->meshes[i].submeshes[j].block)
-                rspq_block_free(state->meshes[i].submeshes[j].block);
-        }
     }
     
     free(state);
@@ -279,11 +279,11 @@ static uint32_t get_buffer_count(mgfx_instance_config_t *config)
 static size_t get_model_state_size(mgfx_model_t *model)
 {
     size_t size = sizeof(mgfx_model_state_t);
+    size += sizeof(mgfx_material_state_t) * model->materials_count;
     size += sizeof(mgfx_mesh_state_t) * model->meshes_count;
     for (size_t i = 0; i < model->meshes_count; i++) {
         size += sizeof(mgfx_submesh_state_t) * model->meshes[i].submesh_count;
     }
-    size += sizeof(mgfx_material_state_t) * model->materials_count;
     return size;
 }
 
@@ -303,21 +303,32 @@ static void draw_submesh(const mgfx_submesh_t *submesh)
     }
 }
 
-static pipeline_key get_pipeline_key(mgfx_submesh_t *submesh)
+static mgfx_features_t get_pipeline_features(mgfx_material_state_t *material)
 {
-    // TODO: pipeline features
-    return mg_vertex_layout_get_hash(&submesh->vertex_layout);
+    mgfx_features_t features = 0;
+    bool env;
+    if (rdpq_mat_ext_get_bool(material->rdpq_mat, "mgfx.env", &env) && env) {
+        features |= MGFX_FEATURE_ENV_MAP;
+    }
+    return features;
 }
 
-static mg_pipeline_t *get_submesh_pipeline(mgfx_submesh_t *submesh)
+static pipeline_key get_pipeline_key(mgfx_submesh_t *submesh, mgfx_features_t features)
 {
-    pipeline_key key = get_pipeline_key(submesh);
+    pipeline_key key = mg_vertex_layout_get_hash(&submesh->vertex_layout);
+    fnv1a_step(&key, features);
+    return key;
+}
+
+static mg_pipeline_t *get_submesh_pipeline(mgfx_submesh_t *submesh, mgfx_features_t features)
+{
+    pipeline_key key = get_pipeline_key(submesh, features);
 
     mg_pipeline_t *pipeline = hashtable_lookup(&global_registry.pipelines, key);
     if (pipeline == NULL) {
         pipeline = mg_pipeline_create(&(mg_pipeline_parms_t) {
             .vertex_layout = submesh->vertex_layout,
-            .vertex_shader_ucode = mgfx_get_shader_ucode(0) // TODO: features
+            .vertex_shader_ucode = mgfx_get_shader_ucode(features)
         });
         hashtable_insert(&global_registry.pipelines, key, pipeline);
     }
@@ -325,7 +336,7 @@ static mg_pipeline_t *get_submesh_pipeline(mgfx_submesh_t *submesh)
     return pipeline;
 }
 
-static void init_mesh_state(mgfx_mesh_state_t *mesh_state, mgfx_submesh_state_t *submeshes, mgfx_mesh_t *mesh)
+static void init_mesh_state(mgfx_mesh_state_t *mesh_state, mgfx_submesh_state_t *submeshes, mgfx_mesh_t *mesh, mgfx_material_state_t *materials)
 {
     mesh_state->submeshes = submeshes;
 
@@ -333,7 +344,13 @@ static void init_mesh_state(mgfx_mesh_state_t *mesh_state, mgfx_submesh_state_t 
         mgfx_submesh_state_t *submesh_state = &mesh_state->submeshes[i];
         mgfx_submesh_t *submesh = &mesh->submeshes[i];
 
-        submesh_state->pipeline = get_submesh_pipeline(submesh);
+        mgfx_features_t pipeline_features = 0;
+        if (submesh->material_index >= 0) {
+            mgfx_material_state_t *material = &materials[submesh->material_index];
+            pipeline_features = get_pipeline_features(material);
+        }
+
+        submesh_state->pipeline = get_submesh_pipeline(submesh, pipeline_features);
 
         rspq_block_begin();
         draw_submesh(submesh);
@@ -390,15 +407,17 @@ static mgfx_model_state_t *create_model_state(mgfx_model_t *model)
 {
     size_t state_size = get_model_state_size(model);
     mgfx_model_state_t *state = calloc(1, state_size);
-    state->meshes = (mgfx_mesh_state_t*)&state[1];
-    state->materials = (mgfx_material_state_t*)&state->meshes[model->meshes_count];
-    mgfx_submesh_state_t *next_submesh_ptr = (mgfx_submesh_state_t*)&state->materials[model->materials_count];
-    for (size_t i = 0; i < model->meshes_count; i++) {
-        init_mesh_state(&state->meshes[i], next_submesh_ptr, &model->meshes[i]);
-        next_submesh_ptr += model->meshes[i].submesh_count;
-    }
+
+    state->materials = (mgfx_material_state_t*)&state[1];
     for (size_t i = 0; i < model->materials_count; i++) {
         init_material_state(&state->materials[i], model->materials[i], model->matdb);
+    }
+
+    state->meshes = (mgfx_mesh_state_t*)&state->materials[model->materials_count];
+    mgfx_submesh_state_t *next_submesh_ptr = (mgfx_submesh_state_t*)&state->meshes[model->meshes_count];
+    for (size_t i = 0; i < model->meshes_count; i++) {
+        init_mesh_state(&state->meshes[i], next_submesh_ptr, &model->meshes[i], state->materials);
+        next_submesh_ptr += model->meshes[i].submesh_count;
     }
     
     return state;
