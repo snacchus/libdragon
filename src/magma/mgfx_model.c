@@ -7,6 +7,7 @@
 #include "magma_internal.h"
 #include "hashtable_internal.h"
 #include "fnv1a.h"
+#include "sprite.h"
 
 // TODO: better name
 typedef struct mgfx_registry_s {
@@ -170,7 +171,8 @@ static void free_state(mgfx_model_state_t *state, mgfx_model_t *model)
         if (state->materials[i].rdpq_mat)
             rdpq_mat_free(state->materials[i].rdpq_mat);
 
-        free_uncached(state->materials[i].texturing);
+        if (state->materials[i].texturing)
+            free_uncached(state->materials[i].texturing);
     }
     for (size_t i = 0; i < model->meshes_count; i++) {
         for (size_t j = 0; j < model->meshes[i].submesh_count; j++) {
@@ -343,15 +345,38 @@ static mg_geometry_flags_t get_geom_flags(rdpq_mat_t *mat)
     }
 }
 
+static sprite_t *get_main_texture(rdpq_mat_t *material)
+{
+    sprite_t *tex0 = NULL;
+    sprite_t *tex1 = NULL;
+    rdpq_mat_get_textures(material, &tex0, &tex1);
+    if (tex0) return tex0;
+    return tex1;
+}
+
+static mgfx_texturing_t *get_texturing(rdpq_mat_t *material)
+{
+    sprite_t *main_texture = get_main_texture(material);
+    if (main_texture == NULL) return NULL;
+
+    // TODO: Pre-scale tex coords offline in mkmodel
+    mgfx_texturing_parms_t parms = {
+        .scale = {
+            main_texture->width,
+            main_texture->height
+        }
+    };
+
+    mgfx_texturing_t *texturing = malloc_uncached(sizeof(mgfx_texturing_t));
+    mgfx_get_texturing(texturing, &parms);
+    return texturing;
+}
+
 static void init_material_state(mgfx_material_state_t *material_state, const char *material_name, rdpq_matdb_t *matdb)
 {
     material_state->rdpq_mat = rdpq_matdb_load(matdb, material_name);
     material_state->geom_flags = get_geom_flags(material_state->rdpq_mat);
-    material_state->texturing = malloc_uncached(sizeof(mgfx_texturing_t));
-    mgfx_get_texturing(material_state->texturing, &(mgfx_texturing_parms_t) {
-        .offset = {0, 0},
-        .scale = {32, 32}
-    });
+    material_state->texturing = get_texturing(material_state->rdpq_mat);
 }
 
 static mgfx_model_state_t *create_model_state(mgfx_model_t *model)
@@ -471,7 +496,9 @@ static void material_begin(mgfx_material_state_t *material)
         rdpq_mat_draw_begin(material->rdpq_mat);
 
     mg_set_geometry_flags(material->geom_flags);
-    mg_uniform_load(get_texturing_uniform(), material->texturing);
+
+    if (material->texturing)
+        mg_uniform_load(get_texturing_uniform(), material->texturing);
 
     mg_draw_begin();
 }
