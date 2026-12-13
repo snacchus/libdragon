@@ -160,7 +160,18 @@ void update(float deltatime)
     surface_t *framebuffer = display_get();
     rdpq_attach(framebuffer, zbuffer);
     rdpq_clear_z(ZBUF_MAX);
-    rdpq_clear(color_from_packed32(0xAAAAAAFF));
+    rdpq_clear(color_from_packed32(0x1A1A1AFF));
+
+    rdpq_mode_begin();
+        rdpq_set_mode_standard();
+        rdpq_mode_dithering(DITHER_SQUARE_SQUARE);
+        rdpq_mode_zbuf(true, true);
+        rdpq_mode_persp(true);
+        rdpq_mode_filter(FILTER_BILINEAR);
+        rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
+    rdpq_mode_end();
+
+    rdpq_set_prim_color(color_from_packed32(0x6951c1ff));
 
     // Set viewport, culling mode and geometry flags
     mg_set_viewport(&viewport);
@@ -177,7 +188,7 @@ void update(float deltatime)
     mgfx_get_fog(&scene_uniform_buffer[fb_index]->fog, &(mgfx_fog_parms_t) { 0 });
     mg_uniform_load(fog_uniform, &scene_uniform_buffer[fb_index]->fog);
 
-    fm_vec4_t light_position = {{ -0.196116f, 0.784465f, 0.588348f, 0.0f }};
+    fm_vec4_t light_position = {{ 0.196116f, -0.784465f, -0.588348f, 0.0f }};
     fm_mat4_mul_vec4(&light_position, &view_matrix, &light_position);
 
     mgfx_light_parms_t light = {

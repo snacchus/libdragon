@@ -348,7 +348,7 @@ int convert_mtx_indices(cgltf_primitive *in_primitive, mgfx_submesh_t *out_subme
     return has_error ? 1 : 0;
 }
 
-int convert_primitive(cgltf_primitive *in_primitive, mgfx_submesh_t *out_submesh, const convert_mesh_config *config)
+int convert_primitive(const cgltf_data *gltf_data, cgltf_primitive *in_primitive, mgfx_submesh_t *out_submesh, const convert_mesh_config *config)
 {
     out_submesh->primitive_restart_enabled = false;
     out_submesh->primitive_topology = convert_primitive_topology(in_primitive->type);
@@ -495,10 +495,12 @@ int convert_primitive(cgltf_primitive *in_primitive, mgfx_submesh_t *out_submesh
         }
     }
 
+    out_submesh->material_index = cgltf_material_index(gltf_data, in_primitive->material);
+
     return 0;
 }
 
-int convert_mesh(const cgltf_mesh *in_mesh, mgfx_mesh_t *out_mesh, const convert_mesh_config *config)
+int convert_mesh(const cgltf_data *gltf_data, const cgltf_mesh *in_mesh, mgfx_mesh_t *out_mesh, const convert_mesh_config *config)
 {
     out_mesh->submesh_count = in_mesh->primitives_count;
     out_mesh->submeshes = calloc(in_mesh->primitives_count, sizeof(mgfx_submesh_t));
@@ -509,7 +511,7 @@ int convert_mesh(const cgltf_mesh *in_mesh, mgfx_mesh_t *out_mesh, const convert
             printf("Converting primitive %zd\n", i);
         }
 
-        if (convert_primitive(&in_mesh->primitives[i], &out_mesh->submeshes[i], config) != 0) {
+        if (convert_primitive(gltf_data, &in_mesh->primitives[i], &out_mesh->submeshes[i], config) != 0) {
             fprintf(stderr, "Error: failed converting primitive %zd\n", i);
             return 1;
         }

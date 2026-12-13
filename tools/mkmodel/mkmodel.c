@@ -1212,7 +1212,7 @@ int convert(const char *infn, const char *outfn)
             }
         }
 
-        if (convert_mesh(&data->meshes[i], &model->meshes[i], &config) != 0) {
+        if (convert_mesh(data, &data->meshes[i], &model->meshes[i], &config) != 0) {
             if (data->meshes[i].name != NULL) {
                 fprintf(stderr, "Error: failed converting mesh %s\n", data->meshes[i].name);
             } else {

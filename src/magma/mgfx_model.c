@@ -333,14 +333,24 @@ static void init_mesh_state(mgfx_mesh_state_t *mesh_state, mgfx_submesh_state_t 
     }
 }
 
+static mg_geometry_flags_t get_geom_flags(rdpq_mat_t *mat)
+{
+    uint32_t flags;
+    if (rdpq_mat_ext_get_int(mat, "mg.geometry_flags", &flags)) {
+        return (mg_geometry_flags_t)flags;
+    } else {
+        return MG_GEOMETRY_FLAGS_SHADE_ENABLED | MG_GEOMETRY_FLAGS_Z_ENABLED | MG_GEOMETRY_FLAGS_TEX_ENABLED;
+    }
+}
+
 static void init_material_state(mgfx_material_state_t *material_state, const char *material_name, rdpq_matdb_t *matdb)
 {
     material_state->rdpq_mat = rdpq_matdb_load(matdb, material_name);
-    material_state->geom_flags = MG_GEOMETRY_FLAGS_SHADE_ENABLED | MG_GEOMETRY_FLAGS_Z_ENABLED;
+    material_state->geom_flags = get_geom_flags(material_state->rdpq_mat);
     material_state->texturing = malloc_uncached(sizeof(mgfx_texturing_t));
     mgfx_get_texturing(material_state->texturing, &(mgfx_texturing_parms_t) {
         .offset = {0, 0},
-        .scale = {1, 1}
+        .scale = {32, 32}
     });
 }
 
