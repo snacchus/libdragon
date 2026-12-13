@@ -599,19 +599,27 @@ static void draw_node(mgfx_node_t *node, mgfx_drawing_state_t *drawing_state)
     draw_mesh(mesh, mesh_state, drawing_state, node->instance->model->state);
 }
 
-static void draw_node_tree(mgfx_node_t *node, mgfx_drawing_state_t *drawing_state)
+static uint32_t draw_node_tree(mgfx_node_t *node, mgfx_drawing_state_t *drawing_state, bool skip_pop)
 {
     mg_matrix_push_multiply(get_current_rsp_matrix(node));
 
     draw_node(node, drawing_state);
 
+    uint32_t pop_count = 0;
+
     for (size_t i = 0; i < node->data->children_count; i++) {
         mgfx_node_t *child_node = &node->instance->nodes[node->data->children_indices[i]];
-        draw_node_tree(child_node, drawing_state);
+        pop_count = draw_node_tree(child_node, drawing_state, i == node->data->children_count-1);
     }
 
-    // TODO: optimize popping for last child (pop_count)
-    mg_matrix_pop();
+    pop_count += 1;
+
+    if (skip_pop) {
+        return pop_count;
+    }
+
+    mg_matrix_pop_count(pop_count);
+    return 0;
 }
 
 void mgfx_instance_draw(mgfx_instance_t *instance)
@@ -623,7 +631,7 @@ void mgfx_instance_draw(mgfx_instance_t *instance)
 
     update_matrices(instance);
     mgfx_node_t *root_node = &instance->nodes[instance->model->root_node_index];
-    draw_node_tree(root_node, &drawing_state);
+    draw_node_tree(root_node, &drawing_state, false);
 
     // TODO: Alternative code path that sorts by materials first
 }
